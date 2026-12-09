@@ -13,7 +13,7 @@ const displayedProducts=new Map(),displayedStocks=new Map();
 const resolvedFamilies=new Map();
 const compare=(a,b,m=metric)=>compareProducts(a,b,m);
 function displayLimit(){return $('result-limit').value==='10'?10:20}
-function scope(){return {sector,group:$('group').value,brand:$('brand').value,model:$('model').value,query:$('search').value}}
+function scope(){return {sector,group:$('group').value,brand:$('brand').value,model:$('model').value,query:$('search').value,discount:$('discount-filter').value||'all'}}
 function filtered(){return filterProducts(data,scope())}
 function confirmed(ps=data){return ps.filter(p=>stocks.get(p.code)?.stores?.length)}
 function unique(ps){return [...new Map(ps.map(p=>[p.code,p])).values()]}
@@ -28,11 +28,12 @@ function render(){
   const candidates=unique(filtered()),list=unique(confirmed(filtered())).sort((a,b)=>compare(a,b));
   $('scanned').textContent=new Intl.NumberFormat('vi-VN').format(Object.values(reports).reduce((n,r)=>n+(r.scanned||0),0));
   $('confirmed').textContent=list.length;
-  $('maxpct').textContent=list.length?pct(Math.max(...list.map(p=>p.percent))):'—';
-  $('maxcash').textContent=list.length?money(Math.max(...list.map(p=>p.amount))):'—';
+  const percents=list.map(p=>p.percent).filter(Number.isFinite),amounts=list.map(p=>p.amount).filter(Number.isFinite);
+  $('maxpct').textContent=percents.length?pct(Math.max(...percents)):'—';
+  $('maxcash').textContent=amounts.length?money(Math.max(...amounts)):'—';
   $('coverage').innerHTML=reportHtml();
   const view=$('view').value;
-  $('heading').textContent=view==='group'?'Dẫn đầu từng nhóm hàng':view==='sector'?'Dẫn đầu từng ngành hàng':'Ưu đãi đã xác nhận theo bộ lọc';
+  $('heading').textContent=view==='group'?'Dẫn đầu từng nhóm hàng':view==='sector'?'Dẫn đầu từng ngành hàng':'Sản phẩm đã xác nhận theo bộ lọc';
   let groups=new Map();
   if(view==='all'){for(let p of list.slice(0,displayLimit()))groups.set(p.code,[p])}else for(let p of list){let key=view==='sector'?p.sector:p.group;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(p)}
   const cardsScope=JSON.stringify([scope(),metric,view,displayLimit(),running,!!scopeState?.pending]);
@@ -42,7 +43,7 @@ function render(){
   if(!selectedProducts.size||lastCardsScope!==cardsScope){
     displayedProducts.clear();displayedStocks.clear();
     for(const [,ps]of groupEntries)for(const p of ps.slice(0,displayLimit())){displayedProducts.set(p.code,p);const st=stocks.get(p.code);if(st)displayedStocks.set(p.code,st)}
-    const nextCardsHtml=(view==='all'?productTable(list.slice(0,displayLimit())):groupEntries.map(([key,ps])=>'<section class="result-group"><h3>'+esc(view==='sector'?sectors.find(s=>s.id===key)?.name:ps[0].group)+'</h3>'+productTable(ps.slice(0,displayLimit()))+'</section>').join(''))||'<div class="empty"><strong>'+(running||scopeState?.pending?'Đang tìm ưu đãi theo bộ lọc…':'Chưa có ưu đãi phù hợp đã xác nhận')+'</strong>'+(running||scopeState?.pending?'Đang đối chiếu các sản phẩm thuộc lựa chọn của bạn với tồn hàng tại Đà Nẵng.':'Thử đổi hãng, model hoặc xóa bộ lọc. Lỗi nguồn và dữ liệu chưa kiểm tra không được xem là hết hàng.')+'</div>';
+    const nextCardsHtml=(view==='all'?productTable(list.slice(0,displayLimit())):groupEntries.map(([key,ps])=>'<section class="result-group"><h3>'+esc(view==='sector'?sectors.find(s=>s.id===key)?.name:ps[0].group)+'</h3>'+productTable(ps.slice(0,displayLimit()))+'</section>').join(''))||'<div class="empty"><strong>'+(running||scopeState?.pending?'Đang tìm ưu đãi theo bộ lọc…':'Chưa có sản phẩm phù hợp đã xác nhận')+'</strong>'+(running||scopeState?.pending?'Đang đối chiếu các sản phẩm thuộc lựa chọn của bạn với tồn hàng tại Đà Nẵng.':'Thử đổi hãng, model hoặc xóa bộ lọc. Lỗi nguồn và dữ liệu chưa kiểm tra không được xem là hết hàng.')+'</div>';
     if(nextCardsHtml!==lastCardsHtml){$('cards').innerHTML=nextCardsHtml;lastCardsHtml=nextCardsHtml}
     lastCardsScope=cardsScope;
   }
@@ -55,12 +56,12 @@ function render(){
   $('source-notes').classList.toggle('hidden',!warnings.length);
   $('source-notes').textContent=warnings.length?'Lưu ý phạm vi dữ liệu nguồn: '+warnings.join(' · ')+'. Đã đọc hết trang; xếp hạng trong các bản ghi nguồn trả về.':'';
   const ts=list.map(p=>p.priceCheckedAt).filter(Boolean).sort();
-  $('freshness').textContent=ts.length?'Giá theo bộ lọc được đọc từ '+time(ts[0])+' đến '+time(ts.at(-1))+'. Bấm số cửa hàng để xem giờ xác minh tồn hàng. '+(running?'Đang quét — kết quả tạm thời.':errors.length?'Có phần danh mục nguồn chưa xác minh đủ.':warnings.length?'Đã đọc hết trang; có chênh lệch tổng nguồn.':'Đã kết thúc lần quét danh mục.'):running?'Đang đọc danh mục và đối chiếu cửa hàng.':'Chưa có ưu đãi còn hàng phù hợp đã xác nhận.';
+  $('freshness').textContent=ts.length?'Giá theo bộ lọc được đọc từ '+time(ts[0])+' đến '+time(ts.at(-1))+'. Bấm số cửa hàng để xem giờ xác minh tồn hàng. '+(running?'Đang quét — kết quả tạm thời.':errors.length?'Có phần danh mục nguồn chưa xác minh đủ.':warnings.length?'Đã đọc hết trang; có chênh lệch tổng nguồn.':'Đã kết thúc lần quét danh mục.'):running?'Đang đọc danh mục và đối chiếu cửa hàng.':'Chưa có sản phẩm còn hàng phù hợp đã xác nhận.';
   const f=scope(),selection=[sectors.find(s=>s.id===sector)?.name,f.group,f.brand,f.model].filter(Boolean);
   const prefix=selection.length?selection.join(' / '):'Tất cả ngành hàng';
   let state=scopeState?.pending?'Đang tra cứu phiên bản và đối chiếu tồn; kết quả tạm thời.':scopeState?.errors?.length?'Có '+scopeState.errors.length+' phần chưa xác minh; xem thông tin bên dưới. '+scopeState.errors.join(' · '):scopeState?'Đã đối chiếu '+(view==='all'?displayLimit()+' ưu đãi dẫn đầu hoặc toàn bộ nếu ít hơn':'top '+displayLimit()+' của từng '+(view==='sector'?'ngành':'nhóm'))+' theo '+SORT_LABELS[metric]+' trong bộ lọc.':'Xếp hạng từ các ứng viên của từng ngành và nhóm hàng.';
   if(running)state+=' Danh mục đang được bổ sung.';
-  $('scope-summary').textContent=prefix+' · Tìm và sắp xếp trên toàn bộ '+unique(data).length+' sản phẩm giảm giá đã tải, không chỉ 20 dòng. '+candidates.length+' phù hợp · '+list.length+' đã xác nhận còn hàng · hiển thị '+Math.min(list.length,displayLimit())+(view==='all'?' dòng đầu. ':' dòng mỗi nhóm. ')+state;
+  $('scope-summary').textContent=prefix+' · Tìm và sắp xếp trên toàn bộ '+unique(data).length+' sản phẩm đã tải (có và không giảm giá), không chỉ 20 dòng. '+candidates.length+' phù hợp · '+list.length+' đã xác nhận còn hàng · hiển thị '+Math.min(list.length,displayLimit())+(view==='all'?' dòng đầu. ':' dòng mỗi nhóm. ')+state;
   $('scope-summary').classList.toggle('pending',!!scopeState?.pending);
   $('export').disabled=!!scopeState?.pending||!list.length;
   updateScanTarget();renderSelection();renderContentControls();
@@ -68,7 +69,7 @@ function render(){
 function productTable(ps){
  if(!ps.length)return '';
  const heading=(label,key)=>{const active=metric===key||metric.startsWith(key+'-'),ascending=metric.endsWith('-asc'),next=active?(ascending?(key==='percent'||key==='amount'?key:key+'-desc'):key+'-asc'):(key==='name'||key==='price'?key+'-asc':key);return '<th aria-sort="'+(active?(ascending?'ascending':'descending'):'none')+'"><button class="link-btn" data-sort="'+next+'">'+label+(active?(ascending?' ↑':' ↓'):' ↕')+'</button></th>'};
- return '<div class="deal-table-wrap"><table class="deal-table"><thead><tr><th>Chọn</th>'+heading('Sản phẩm','name')+'<th>Giá gốc</th>'+heading('Giá sau giảm','price')+heading('Tiết kiệm','amount')+heading('Giảm %','percent')+'<th>Tồn tại Đà Nẵng</th></tr></thead><tbody>'+ps.map((p,i)=>{const st=stocks.get(p.code);return '<tr><td>'+selectedCheckbox(p,true)+'</td><td class="deal-name"><span class="row-rank">'+(i+1)+'</span><a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.name)+'</a><small>'+esc(p.brand)+' · '+esc(p.group)+'<br>Model: '+esc(p.model)+(p.warning?'<br>'+esc(p.warning):'')+'</small></td><td><span class="deal-old">'+money(p.original)+'</span></td><td><strong class="deal-price">'+money(p.price)+'</strong><small>Giá '+time(p.priceCheckedAt)+'</small></td><td><strong class="deal-saving">'+money(p.amount)+'</strong></td><td><span class="discount">−'+pct(p.percent)+'</span></td><td><button class="link-btn" data-stock="'+esc(p.code)+'">'+st.stores.length+' cửa hàng</button></td></tr>'}).join('')+'</tbody></table></div>';
+ return '<div class="deal-table-wrap"><table class="deal-table"><thead><tr><th>Chọn</th>'+heading('Sản phẩm','name')+'<th>Giá gốc</th>'+heading('Giá bán','price')+heading('Tiết kiệm','amount')+heading('Giảm %','percent')+'<th>Tồn tại Đà Nẵng</th></tr></thead><tbody>'+ps.map((p,i)=>{const st=stocks.get(p.code);return '<tr><td>'+selectedCheckbox(p,true)+'</td><td class="deal-name"><span class="row-rank">'+(i+1)+'</span><a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.name)+'</a><small>'+esc(p.brand)+' · '+esc(p.group)+'<br>Model: '+esc(p.model)+(p.warning?'<br>'+esc(p.warning):'')+'</small></td><td><span class="'+(p.amount>0?'deal-old':'')+'">'+(p.original===null?'Chưa có giá gốc':money(p.original))+'</span></td><td><strong class="deal-price">'+money(p.price)+'</strong><small>Giá '+time(p.priceCheckedAt)+'</small></td><td><strong class="deal-saving">'+(p.amount>0?money(p.amount):p.original===null?'Chưa có giá gốc':'Không giảm')+'</strong></td><td><span class="discount">'+(p.amount>0?pct(p.percent):p.original===null?'Chưa đối chiếu':'0%')+'</span></td><td><button class="link-btn" data-stock="'+esc(p.code)+'">'+st.stores.length+' cửa hàng</button></td></tr>'}).join('')+'</tbody></table></div>';
 }
 async function check(p){let old=stocks.get(p.code);if(old&&Date.now()-Date.parse(old.checkedAt)<120000)return old;if(stockPending.has(p.code))return stockPending.get(p.code);let promise=get('/api/stock?code='+encodeURIComponent(p.code)).then(j=>{stocks.set(p.code,j);return j}).finally(()=>stockPending.delete(p.code));stockPending.set(p.code,promise);return promise}
 function requestScopeCheck(delay=180){
@@ -93,7 +94,7 @@ async function resolveQueryVariants(revision,generation,problems){
   const f=scope(),query=familyQuery(f.query);
   if(query.length<3||!/[a-z]/.test(query))return;
   const families=new Map();
-  for(const p of filterProducts(data,{...f,model:'',query})){
+  for(const p of filterProducts(data,{...f,model:'',query,discount:'all'})){
     const key=p.sector+':'+(p.familyCode||p.modelId||p.code);if(!families.has(key))families.set(key,p);
   }
   const unresolved=[...families].filter(([key])=>!resolvedFamilies.has(key));
@@ -128,7 +129,7 @@ async function scanSector(s){
     r.total=0;r.countMismatch=false;
     for(const segment of s.segments||[{group:'',path:''}]){
       page=0;let segmentScanned=0,segmentTotal=0;
-      for(;;){let j=await get('/api/catalog?sector='+s.id+'&page='+page+(segment.group?'&group='+encodeURIComponent(segment.group)+'&path='+encodeURIComponent(segment.path):''));r.scanned+=j.scanned;segmentScanned+=j.scanned;segmentTotal=j.total;candidates.push(...j.products.map(p=>({...p,priceCheckedAt:j.checkedAt})));r.discounted=unique(candidates).length;scheduleRender();if(j.remaining<=0)break;if(!j.scanned)throw Error('Phân trang dừng trước khi đọc hết danh mục');if(++page>100)throw Error('Chưa đọc đủ dữ liệu trong giới hạn phân trang')}
+      for(;;){let j=await get('/api/catalog?sector='+s.id+'&page='+page+(segment.group?'&group='+encodeURIComponent(segment.group)+'&path='+encodeURIComponent(segment.path):''));r.scanned+=j.scanned;segmentScanned+=j.scanned;segmentTotal=j.total;candidates.push(...j.products.map(p=>({...p,priceCheckedAt:j.checkedAt})));r.discounted=unique(candidates).filter(p=>p.amount>0).length;scheduleRender();if(j.remaining<=0)break;if(!j.scanned)throw Error('Phân trang dừng trước khi đọc hết danh mục');if(++page>100)throw Error('Chưa đọc đủ dữ liệu trong giới hạn phân trang')}
       r.total+=segmentTotal;if(segmentScanned!==segmentTotal)r.countMismatch=true;
     }
     if(r.countMismatch)warnings.push(s.name+': nguồn công bố '+r.total+' nhưng trả '+r.scanned+' sản phẩm khi đã hết trang');
@@ -147,10 +148,11 @@ $('sector-filter').onchange=()=>chooseSector($('sector-filter').value);
 $('group').onchange=()=>{for(let id of ['brand','model'])$(id).value='';updateFacets();requestScopeCheck()};
 $('brand').onchange=()=>{$('model').value='';updateFacets();requestScopeCheck()};
 $('model').onchange=()=>requestScopeCheck();
+$('discount-filter').onchange=()=>requestScopeCheck();
 $('search').oninput=()=>{$('model').value='';requestScopeCheck(600)};
 $('view').onchange=()=>requestScopeCheck();
 $('result-limit').onchange=()=>requestScopeCheck();
-$('clear-filters').onclick=()=>{$('search').value='';chooseSector('all')};
+$('clear-filters').onclick=()=>{$('search').value='';$('discount-filter').value='all';chooseSector('all')};
 function chooseSort(value){if(!SORT_LABELS[value])return;metric=value;$('sort-order').value=value;document.querySelectorAll('[data-metric]').forEach(x=>x.classList.toggle('on',x.dataset.metric===value));requestScopeCheck()}
 $('sort-order').onchange=()=>chooseSort($('sort-order').value);
 document.querySelectorAll('[data-metric]').forEach(b=>b.onclick=()=>chooseSort(b.dataset.metric));
@@ -166,7 +168,7 @@ $('export').onclick=()=>{
   if(scopeState?.pending)return;
   const ps=unique(confirmed(filtered())).sort((a,b)=>compare(a,b)),f=scope();
   const status=(running?'Danh mục đang quét':errors.length?'Danh mục có phần chưa đầy đủ':warnings.length?'Đã hết trang; chênh lệch tổng nguồn: '+warnings.join(' | '):'Danh mục đã quét')+'; '+(scopeState?.errors?.length?'Bộ lọc còn lỗi xác minh tồn':scopeState?'Đã đối chiếu ứng viên theo bộ lọc':'Đã đối chiếu ứng viên ngành/nhóm');
-  const rows=[['Ngành hàng','Nhóm hàng','Hãng','Model','Mã sản phẩm','Sản phẩm','Phiên bản','Giá gốc','Giá bán','Tiền giảm','Phần trăm giảm','Giờ đọc giá','Giờ xác minh tồn','Cửa hàng còn hàng Đà Nẵng','Địa chỉ','Link','Xếp theo','Trạng thái đối chiếu','Bộ lọc nhóm','Bộ lọc hãng','Bộ lọc model','Từ khóa'],...ps.map(p=>{const st=stocks.get(p.code);return [sectors.find(s=>s.id===p.sector)?.name,p.group,p.brand,p.model,p.code,p.name,p.variant,p.original,p.price,p.amount,p.percent.toFixed(2),p.priceCheckedAt,st.checkedAt,st.stores.map(s=>s.name).join(' | '),st.stores.map(s=>s.address).join(' | '),p.url,SORT_LABELS[metric],status,f.group,f.brand,f.model,f.query]})];
+  const rows=[['Ngành hàng','Nhóm hàng','Hãng','Model','Mã sản phẩm','Sản phẩm','Phiên bản','Giá gốc','Giá bán','Tiền giảm','Phần trăm giảm','Giờ đọc giá','Giờ xác minh tồn','Cửa hàng còn hàng Đà Nẵng','Địa chỉ','Link','Xếp theo','Trạng thái đối chiếu','Bộ lọc nhóm','Bộ lọc hãng','Bộ lọc model','Từ khóa','Bộ lọc giảm giá','Trạng thái giá'],...ps.map(p=>{const st=stocks.get(p.code);return [sectors.find(s=>s.id===p.sector)?.name,p.group,p.brand,p.model,p.code,p.name,p.variant,p.original,p.price,p.amount,p.percent==null?'':p.percent.toFixed(2),p.priceCheckedAt,st.checkedAt,st.stores.map(s=>s.name).join(' | '),st.stores.map(s=>s.address).join(' | '),p.url,SORT_LABELS[metric],status,f.group,f.brand,f.model,f.query,f.discount,discountText(p)]})];
   const cell=x=>'"'+String(x??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';
   const blob=new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='uu-dai-da-nang-theo-bo-loc-'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };

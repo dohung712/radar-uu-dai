@@ -12,7 +12,7 @@ const script=clientSource();vm.runInContext(script.slice(0,script.lastIndexOf('t
 const stamp=new Date().toISOString();context.fixture=Array.from({length:25},(_,i)=>({code:String(100001+i),sector:'dtdd',group:'Điện thoại',brand:'Samsung',model:'Model '+i,name:'Sản phẩm '+i+' đầy đủ tên',price:8000000,original:10000000,amount:2000000,percent:20,priceCheckedAt:stamp,stockCheckedAt:stamp}));
 vm.runInContext('data=fixture;sectors=[{id:"dtdd",name:"Điện thoại"}];for(const p of fixture)stocks.set(p.code,{stores:[{address:"Đà Nẵng"}],checkedAt:new Date().toISOString()});render()',context);
 assert.equal((element('cards').innerHTML.match(/data-select-product=/g)||[]).length,20);
-for(const label of ['Giá gốc','Giá sau giảm','Tiết kiệm','Giảm %','10.000.000₫','8.000.000₫','2.000.000₫','Sản phẩm 0 đầy đủ tên'])assert(element('cards').innerHTML.includes(label));
+for(const label of ['Giá gốc','Giá bán','Tiết kiệm','Giảm %','10.000.000₫','8.000.000₫','2.000.000₫','Sản phẩm 0 đầy đủ tên'])assert(element('cards').innerHTML.includes(label));
 element('result-limit').value='10';vm.runInContext('render()',context);assert.equal((element('cards').innerHTML.match(/data-select-product=/g)||[]).length,10);
 vm.runInContext('$("select-filtered").onclick()',context);assert.equal(vm.runInContext('selectedProducts.size',context),10);
 assert.equal(rankingTasks(context.fixture,'group','amount',10)[0].limit,10);
@@ -29,4 +29,7 @@ assert(element('poster-counter').textContent.includes('Ảnh 5 / 20'));
 vm.runInContext('posterPage=19;drawPoster()',context);assert(element('poster-next').disabled);
 element('poster-layout').value='collection';vm.runInContext('posterProducts=fixture.slice(0,2);posterPage=0;drawPoster()',context);assert(element('poster-counter').textContent.includes('2 sản phẩm trên ảnh'));
 vm.runInContext('posterProducts=fixture.slice(0,3);drawPoster()',context);assert(element('poster-counter').textContent.includes('3 sản phẩm trên ảnh'));
+drawn.length=0;
+vm.runInContext('posterProducts=[{...fixture[0],original:8000000,amount:0,percent:0}];posterPage=0;drawPoster()',context);
+assert(drawn.includes('Không có giảm giá trực tiếp'));assert(drawn.includes('GIÁ BÁN'));assert(!drawn.includes('−0%'));assert(!drawn.some(t=>String(t).startsWith('Giá gốc')));assert(!drawn.some(t=>String(t).startsWith('Tiết kiệm')));
 console.log('10/20 complete price rows, ranking limits, five poster pages and stale-image blocking passed');

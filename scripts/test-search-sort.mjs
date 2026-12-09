@@ -9,6 +9,13 @@ const higher={...phone,code:'0131491005072',modelId:'361952',name:'Samsung Galax
 assert.equal(filterProducts([phone,higher],{query:'s26 ultral 12/256GB'}).length,1);
 assert.equal(filterProducts([phone,higher],{query:'256 GB ultra S26 12GB'}).length,1);
 assert.equal(filterProducts([higher],{query:'s26 ultra 12/256GB'}).length,0);
+const regular={...phone,code:'100098',name:'iPhone 18 Pro Max 256GB',model:'iPhone 18 Pro Max 256GB',brand:'Apple',original:41490000,price:41490000,amount:0,percent:0};
+assert.equal(filterProducts([regular],{query:'Điện thoại iPhone 18 Pro Max 256GB'}).length,1);
+assert.equal(filterProducts([regular,phone],{discount:'discounted'}).length,1);
+assert.equal(filterProducts([regular,phone],{discount:'none'})[0].code,regular.code);
+const rawRegular={productCode:'100098',name:regular.name,url:'dtdd/test',productPrices:[{scenario:0,isCanBuy:true,price:41490000,sysPrice:41490000}]};
+assert.equal(normalize(rawRegular,'dtdd').amount,0);assert.equal(normalize(rawRegular,'dtdd').hasDiscount,false);
+assert.equal(normalize({...rawRegular,productPrices:[{...rawRegular.productPrices[0],sysPrice:0}]},'dtdd').original,null);
 assert.equal(normalize({productCode:'123456',name:higher.name,productNameSKU:higher.name,modelName:phone.name,url:'dtdd/test',productPrices:[{scenario:0,isCanBuy:true,price:10,sysPrice:20}]},'dtdd').model,higher.name);
 const fixture=Array.from({length:35},(_,i)=>({...phone,code:String(100000+i),name:'Sản phẩm '+i,model:'Model '+i,price:500000+i*100000,amount:4000000-i*10000,percent:35-i}));
 for(const sort of ['percent','percent-asc','amount','amount-asc','price-asc','price-desc','name-asc','name-desc']){
@@ -36,6 +43,11 @@ const old=variantCalls;await vm.runInContext('verifyScoped()',context);assert.eq
 // Selected variant refresh uses its exact code, not the representative catalogue row.
 context.fetch=async path=>({ok:true,json:async()=>path.includes('/api/product?')?{product:phone,checkedAt:stamp}:{stores:[{name:'Đà Nẵng'}],checkedAt:stamp}});
 const refreshed=await vm.runInContext('refreshContentProducts([phone])',context);assert.equal(refreshed.ready[0].code,phone.code);
+context.regular={...regular,priceCheckedAt:stamp};element('search').value='';element('discount-filter').value='none';
+vm.runInContext('data=[regular,phone];stocks.set(regular.code,{stores:[{name:"Đà Nẵng"}],checkedAt:new Date().toISOString()});render()',context);
+assert(element('cards').innerHTML.includes('iPhone 18 Pro Max 256GB</a>'));assert(element('cards').innerHTML.includes('Không giảm'));assert(!element('cards').innerHTML.includes('deal-old'));
+element('discount-filter').value='discounted';vm.runInContext('render()',context);assert(!element('cards').innerHTML.includes('iPhone 18 Pro Max 256GB</a>'));
+element('discount-filter').value='all';element('search').value='Điện thoại iPhone 18 Pro Max 256GB';vm.runInContext('render()',context);assert(element('cards').innerHTML.includes('iPhone 18 Pro Max 256GB</a>'));
 // Server detail endpoint requests the selected province and keeps the 256/512 prices distinct.
 const previous=globalThis.fetch;const calls=[];
 try{globalThis.fetch=async(url,options)=>{calls.push([url,options.method]);const code=new URL(url).searchParams.get('productCode');return Response.json({code:0,data:{productCode:code,name:code===phone.code?phone.name:higher.name,url:'dtdd/test',categoryName:'Điện thoại',brand:{brandName:'Samsung'},productPrices:[{scenario:0,isCanBuy:true,price:code===phone.code?34990000:38790000,sysPrice:code===phone.code?40990000:46990000}],lstUrlMapProductCode:[{productCode:phone.code},{productCode:higher.code}]}})};

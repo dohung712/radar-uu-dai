@@ -9,7 +9,7 @@ const n=normalize(p,'dtdd',now);assert.equal(n.amount,200);assert.equal(n.percen
 assert.equal(normalize({...p,productPrices:[{...p.productPrices[0],isCanBuy:false}]},'dtdd',now),null);
 assert.equal(normalize({...p,productPrices:[{...p.productPrices[0],endDate:'2026-12-08T23:59:59'}]},'dtdd',now),null);
 assert.equal(normalize({...p,productPrices:[{...p.productPrices[0],scenario:1}]},'dtdd',now),null);
-assert.equal(normalize({...p,productPrices:[{...p.productPrices[0],sysPrice:800}]},'dtdd',now),null);
+assert.equal(normalize({...p,productPrices:[{...p.productPrices[0],sysPrice:800}]},'dtdd',now).amount,0);
 assert.deepEqual(filterStores({storeList:[{provinceID:1020,isStockAvailable:true,storeID:1},{provinceID:1027,isStockAvailable:true},{provinceID:1020,isStockAvailable:false}]}).map(s=>s.id),[1]);
 assert.throws(()=>filterStores({}));assert.equal([{percent:10,amount:500,price:50,code:'b'},{percent:20,amount:200,price:50,code:'a'}].sort((a,b)=>compare(a,b,'amount'))[0].code,'b');
 new vm.SourceTextModule(clientSource());

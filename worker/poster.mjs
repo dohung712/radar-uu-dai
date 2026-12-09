@@ -31,9 +31,9 @@ function posterPhoto(c,p,x,y,w,h){
 function posterBadge(c,p,x,y,w=148,h=50){
   const gold=posterGradient(c,x,y,x+w,y+h,[[0,'#ffe8b0'],[.5,'#edc568'],[1,'#d7a849']]);
   c.save();c.shadowColor='#00000030';c.shadowBlur=12;c.shadowOffsetY=5;posterRound(c,x,y,w,h,h/2,gold);c.restore();
-  posterFitText(c,'−'+pct(p.percent),x+18,y+h*.7,w-36,h*.6,'#17212d');
+  posterFitText(c,p.amount>0?'−'+pct(p.percent):'GIÁ BÁN',x+18,y+h*.7,w-36,h*.6,'#17212d');
 }
-function posterOldPrice(c,p,x,y,size,color){const label='Giá gốc '+money(p.original);c.fillStyle=color;c.font=size+'px Arial, sans-serif';c.fillText(label,x,y);c.fillRect(x,y-size*.3,c.measureText(label).width,1)}
+function posterOldPrice(c,p,x,y,size,color){if(!(p.amount>0))return;const label='Giá gốc '+money(p.original);c.fillStyle=color;c.font=size+'px Arial, sans-serif';c.fillText(label,x,y);c.fillRect(x,y-size*.3,c.measureText(label).width,1)}
 function posterBackdrop(c){
   c.fillStyle=posterGradient(c,0,0,1080,1350,[[0,'#080f1b'],[.45,'#142b43'],[1,'#080e19']]);c.fillRect(0,0,1080,1350);
   const glow=c.createRadialGradient(940,130,5,940,130,630);glow.addColorStop(0,'#d7b36b20');glow.addColorStop(1,'#d7b36b00');c.fillStyle=glow;c.fillRect(0,0,1080,900);
@@ -42,9 +42,9 @@ function posterBackdrop(c){
 }
 function posterHeader(c,single){
   posterRound(c,48,47,7,32,3,'#e8c778');c.fillStyle='#f7f9fc';posterTitle(c,posterShop.name,72,72,936,27,1,'#f7f9fc');
-  c.fillStyle='#c2ad7c';c.font='700 17px Arial, sans-serif';c.fillText('TUYỂN CHỌN ƯU ĐÃI  /  ĐÀ NẴNG',48,120);
-  if(single){c.fillStyle='#f7f8fb';c.font='700 75px Arial, sans-serif';c.fillText('ƯU ĐÃI',44,207);c.fillStyle='#efd394';c.fillText('ĐÁNG CHỌN.',44,282)}
-  else{c.fillStyle='#f7f8fb';c.font='700 60px Arial, sans-serif';c.fillText('ƯU ĐÃI ĐÁNG CHỌN.',44,201);c.fillStyle='#b8c7d6';c.font='20px Arial, sans-serif';c.fillText('Công nghệ yêu thích. Mức giá đáng tham khảo.',48,235)}
+  c.fillStyle='#c2ad7c';c.font='700 17px Arial, sans-serif';c.fillText(posterProducts.some(p=>!(p.amount>0))?'TUYỂN CHỌN SẢN PHẨM  /  ĐÀ NẴNG':'TUYỂN CHỌN ƯU ĐÃI  /  ĐÀ NẴNG',48,120);
+  if(single){c.fillStyle='#f7f8fb';c.font='700 75px Arial, sans-serif';c.fillText(posterProducts.some(p=>!(p.amount>0))?'SẢN PHẨM':'ƯU ĐÃI',44,207);c.fillStyle='#efd394';c.fillText('ĐÁNG CHỌN.',44,282)}
+  else{c.fillStyle='#f7f8fb';c.font='700 60px Arial, sans-serif';c.fillText(posterProducts.some(p=>!(p.amount>0))?'SẢN PHẨM ĐÁNG CHỌN.':'ƯU ĐÃI ĐÁNG CHỌN.',44,201);c.fillStyle='#b8c7d6';c.font='20px Arial, sans-serif';c.fillText('Công nghệ yêu thích. Mức giá đáng tham khảo.',48,235)}
 }
 function posterFooter(c,ps,page,pages){
   c.fillStyle='#080f1bd9';c.fillRect(0,1178,1080,172);c.fillStyle=posterGradient(c,48,0,1032,0,[[0,'#d9b66c'],[1,'#d9b66c10']]);c.fillRect(48,1178,984,2);
@@ -59,18 +59,18 @@ function posterSingle(c,p){
   posterRound(c,72,346,180,29,14,'#f4f1e8');c.fillStyle='#8b7444';c.font='700 14px Arial, sans-serif';c.fillText('SẢN PHẨM NỔI BẬT',88,366);
   posterPhoto(c,p,152,358,776,358);posterBadge(c,p,810,343,198,76);
   posterTitle(c,p.name,48,810,984,40,3,'#f7f9fc');
-  posterOldPrice(c,p,52,945,27,'#94a6b9');c.fillStyle='#d1b36f';c.font='700 16px Arial, sans-serif';c.fillText('GIÁ SAU GIẢM',52,986);
+  posterOldPrice(c,p,52,945,27,'#94a6b9');c.fillStyle='#d1b36f';c.font='700 16px Arial, sans-serif';c.fillText(p.amount>0?'GIÁ SAU GIẢM':'GIÁ BÁN',52,986);
   posterFitText(c,money(p.price),46,1074,986,94,'#f4d899');
-  posterRound(c,48,1101,984,48,12,'#ffffff0e');c.fillStyle='#dbe8ef';c.font='700 25px Arial, sans-serif';c.fillText('Tiết kiệm '+money(p.amount),66,1134);
+  posterRound(c,48,1101,984,48,12,'#ffffff0e');c.fillStyle='#dbe8ef';c.font='700 25px Arial, sans-serif';c.fillText(p.amount>0?'Tiết kiệm '+money(p.amount):p.original===null?'Chưa có giá gốc đối chiếu':'Không có giảm giá trực tiếp',66,1134);
   if(p.warning){c.fillStyle='#d1b36f';posterText(c,p.warning,48,1168,984,'14px Arial, sans-serif',17,1)}
 }
 function posterSmall(c,p,x,y,h=430){
   c.save();c.shadowColor='#00000030';c.shadowBlur=22;c.shadowOffsetY=12;posterRound(c,x,y,480,h,24,'#fff');c.restore();
   posterPhoto(c,p,x+70,y+12,340,181);posterBadge(c,p,x+316,y+17,148,47);
   posterTitle(c,p.name,x+24,y+225,432,25,3,'#17293e');
-  posterOldPrice(c,p,x+24,y+319,19,'#8b929b');c.fillStyle='#8d784e';c.font='700 12px Arial, sans-serif';c.fillText('GIÁ SAU GIẢM',x+24,y+343);
+  posterOldPrice(c,p,x+24,y+319,19,'#8b929b');c.fillStyle='#8d784e';c.font='700 12px Arial, sans-serif';c.fillText(p.amount>0?'GIÁ SAU GIẢM':'GIÁ BÁN',x+24,y+343);
   posterFitText(c,money(p.price),x+20,y+386,440,45,'#142a41');
-  c.fillStyle='#526d62';c.font='700 21px Arial, sans-serif';c.fillText('Tiết kiệm '+money(p.amount),x+24,y+416);
+  c.fillStyle='#526d62';c.font='700 21px Arial, sans-serif';c.fillText(p.amount>0?'Tiết kiệm '+money(p.amount):p.original===null?'Chưa có giá gốc đối chiếu':'Không có giảm giá trực tiếp',x+24,y+416);
   if(p.warning){c.fillStyle='#8d784e';posterText(c,p.warning,x+24,y+h-5,432,'12px Arial, sans-serif',14,1)}
 }
 function posterWide(c,p,x,y,h=430){
@@ -78,8 +78,8 @@ function posterWide(c,p,x,y,h=430){
   posterPhoto(c,p,x+26,y+66,332,h-90);posterBadge(c,p,x+24,y+20,148,47);
   c.fillStyle='#8d784e';c.font='700 15px Arial, sans-serif';c.fillText(p.brand.toUpperCase(),x+397,y+48);
   posterTitle(c,p.name,x+397,y+92,560,31,4,'#17293e');posterOldPrice(c,p,x+397,y+243,21,'#8b929b');
-  c.fillStyle='#8d784e';c.font='700 13px Arial, sans-serif';c.fillText('GIÁ SAU GIẢM',x+397,y+275);posterFitText(c,money(p.price),x+391,y+335,566,60,'#142a41');
-  c.fillStyle='#526d62';c.font='700 24px Arial, sans-serif';c.fillText('Tiết kiệm '+money(p.amount),x+397,y+376);
+  c.fillStyle='#8d784e';c.font='700 13px Arial, sans-serif';c.fillText(p.amount>0?'GIÁ SAU GIẢM':'GIÁ BÁN',x+397,y+275);posterFitText(c,money(p.price),x+391,y+335,566,60,'#142a41');
+  c.fillStyle='#526d62';c.font='700 24px Arial, sans-serif';c.fillText(p.amount>0?'Tiết kiệm '+money(p.amount):p.original===null?'Chưa có giá gốc đối chiếu':'Không có giảm giá trực tiếp',x+397,y+376);
   if(p.warning){c.fillStyle='#8d784e';posterText(c,p.warning,x+397,y+h-12,560,'13px Arial, sans-serif',15,1)}
 }
 function drawPoster(){

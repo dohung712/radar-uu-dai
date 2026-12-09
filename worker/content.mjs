@@ -12,11 +12,13 @@ export function ownShopStock(stores,shop=DEFAULT_SHOP){
   return (stores||[]).some(s=>[s.address,s.oldAddress].some(a=>{const address=key(a||'');return (address.startsWith(street+',')||address.startsWith(street+' ')||address===street)&&/da nang/.test(address)}));
 }
 export function contentFacts(product){
-  const price=Number(product.price),original=Number(product.original);
-  if(!Number.isFinite(price)||!Number.isFinite(original)||price<=0||original<=price||!Number.isInteger(price)||!Number.isInteger(original))throw Error('Giá sản phẩm không hợp lệ: '+cleanText(product.name));
+  const price=Number(product.price),original=product.original==null?null:Number(product.original);
+  if(!Number.isFinite(price)||price<=0||!Number.isInteger(price)||(original!==null&&(!Number.isFinite(original)||original<=0||!Number.isInteger(original))))throw Error('Giá sản phẩm không hợp lệ: '+cleanText(product.name));
   if(!product.priceCheckedAt||!Number.isFinite(Date.parse(product.priceCheckedAt)))throw Error('Thiếu thời điểm kiểm tra giá');
-  return {...product,name:cleanText(product.name),price,original,amount:original-price,percent:(original-price)/original*100};
+  const amount=original===null?null:Math.max(0,original-price);
+  return {...product,name:cleanText(product.name),price,original,amount,percent:original===null?null:amount/original*100,hasDiscount:amount>0};
 }
+export function discountText(p){return p.amount>0?'Giảm '+contentMoney(p.amount)+' ('+contentPercent(p.percent)+')':p.original==null?'Chưa có giá gốc để đối chiếu':'Không có giảm giá trực tiếp'}
 export function generateContent(products,options={}){
   if(!products?.length)throw Error('Hãy chọn ít nhất một sản phẩm');
   if(products.length>20)throw Error('Mỗi lần tạo nội dung tối đa 20 sản phẩm');
@@ -28,6 +30,7 @@ export function generateContent(products,options={}){
   function piece(p){
     const sale=contentMoney(p.price),old=contentMoney(p.original),off=contentMoney(p.amount),percent=contentPercent(p.percent);
     let lines=type==='consult'?[p.name,'• Giá bán đang ghi nhận: '+sale+'.','• Giá tham chiếu: '+old+'.','• Tiết kiệm '+off+' ('+percent+').']:type==='intro'?[p.name+' đang có giá '+sale+', so với giá tham chiếu '+old+'.','Mức giảm '+off+', tương đương '+percent+'.']:[p.name,'Giá bán: '+sale,'Giá tham chiếu: '+old,'Giảm '+off+' ('+percent+')'];
+    if(!p.hasDiscount)lines=[p.name,'Giá bán: '+sale,...(p.original!==null?['Giá tham chiếu: '+old]:[]),discountText(p)];
     if(p.warning)lines.push('Điều kiện theo nguồn: '+cleanText(p.warning));
     if(ownShopStock(p.stores,shop)&&p.stockCheckedAt)lines.push('Đã xác nhận còn hàng tại địa chỉ cửa hàng bên dưới lúc '+contentTime(p.stockCheckedAt)+'.');
     if(includeLinks&&/^https:\/\/www\.thegioididong\.com\//.test(p.url||''))lines.push('Xem sản phẩm: '+p.url);
@@ -35,6 +38,7 @@ export function generateContent(products,options={}){
   }
   function compose(batch){
     let intro=type==='consult'?'Dạ, em gửi anh/chị thông tin '+(batch.length===1?'mẫu '+batch[0].name:'các sản phẩm đang có mức giảm để mình tham khảo')+'.':type==='intro'?'Mời anh/chị tham khảo '+(batch.length===1?batch[0].name:'những sản phẩm đang có ưu đãi')+' tại '+shop.name+'.':'✨ '+(batch.length===1?batch[0].name+' — giảm '+contentMoney(batch[0].amount):'ƯU ĐÃI ĐÁNG THAM KHẢO')+'\n'+shop.name;
+    if(batch.some(p=>!p.hasDiscount))intro=type==='post'?'✨ '+(batch.length===1?batch[0].name:'SẢN PHẨM ĐÁNG THAM KHẢO')+'\n'+shop.name:type==='consult'?'Dạ, em gửi anh/chị thông tin sản phẩm để mình tham khảo.':'Mời anh/chị tham khảo sản phẩm tại '+shop.name+'.';
     const cta=type==='consult'?'Anh/chị cho em biết nhu cầu và ngân sách, em sẽ hỗ trợ so sánh phiên bản để mình dễ chọn hơn.':type==='intro'?'Mời anh/chị ghé cửa hàng để tham khảo sản phẩm và được tư vấn lựa chọn phù hợp.':'Nhắn tin để được tư vấn phiên bản và xác nhận ưu đãi trước khi ghé cửa hàng.';
     const footer=[shop.name,'📍 '+shop.address,shop.contact?'Liên hệ: '+shop.contact:'',cta,'Giá và ưu đãi có thể thay đổi. Vui lòng liên hệ cửa hàng để xác nhận giá áp dụng và tình trạng hàng trước khi đến.'].filter(Boolean).join('\n');
     return intro+'\n\n'+batch.map(piece).join('\n\n')+'\n\n'+footer+(type==='post'?'\n\n#TopZone #TheGioiDiDong #DaNang':'');

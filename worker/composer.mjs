@@ -13,7 +13,7 @@ function renderSelection(){
   $('selection-help').textContent=ps.length?'Giữ vị trí kết quả khi bạn đang chọn. Giá của sản phẩm được đối chiếu lại khi tạo nội dung.':'Chọn ô bên cạnh sản phẩm, sau đó tạo nội dung cho cửa hàng của bạn.';
   $('open-composer').disabled=!ps.length||composerBusy;$('clear-selection').disabled=!ps.length;
   $('select-filtered').disabled=!confirmed(filtered()).length;
-  $('selected-list').innerHTML=ps.length?ps.map(p=>'<li><div><strong>'+esc(p.name)+'</strong><span>'+money(p.price)+' · giảm '+money(p.amount)+' ('+pct(p.percent)+')</span>'+(selectionProblems.has(p.code)?'<small class="pending">'+esc(selectionProblems.get(p.code))+'</small>':'')+'</div><button class="link-btn" data-remove-selected="'+esc(p.code)+'" aria-label="Bỏ chọn '+esc(p.name)+'">Bỏ chọn</button></li>').join(''):'<li>Chọn sản phẩm từ kết quả lọc để bắt đầu.</li>';
+  $('selected-list').innerHTML=ps.length?ps.map(p=>'<li><div><strong>'+esc(p.name)+'</strong><span>'+money(p.price)+' · '+discountText(p)+'</span>'+(selectionProblems.has(p.code)?'<small class="pending">'+esc(selectionProblems.get(p.code))+'</small>':'')+'</div><button class="link-btn" data-remove-selected="'+esc(p.code)+'" aria-label="Bỏ chọn '+esc(p.name)+'">Bỏ chọn</button></li>').join(''):'<li>Chọn sản phẩm từ kết quả lọc để bắt đầu.</li>';
   $('composer-count').textContent=ps.length+' sản phẩm · địa chỉ mặc định của cửa hàng';
 }
 function renderContentControls(){
@@ -44,7 +44,7 @@ async function refreshContentProducts(requested){
       }}
     }catch(e){for(const p of ps)problems.set(p.code,'Chưa xác minh lại được giá: '+e.message);return}
     await pool(ps,3,async old=>{
-      const p=found.get(old.code);if(!p){problems.set(old.code,'Không còn xuất hiện trong danh mục giảm giá trả về; chưa đưa vào bản viết.');return}
+      const p=found.get(old.code);if(!p){problems.set(old.code,'Không còn xuất hiện trong danh mục trả về; chưa đưa vào bản viết.');return}
       try{const st=await check(p);if(!st.stores.length){problems.set(p.code,'Chưa xác nhận được cửa hàng còn hàng tại Đà Nẵng; chưa đưa vào bản viết.');return}
         contentFacts(p);ready.push({...p,stores:st.stores,stockCheckedAt:st.checkedAt});
       }catch(e){problems.set(p.code,'Chưa xác minh lại được tồn hàng: '+e.message)}

@@ -32,18 +32,18 @@ export async function source(path,body,fetcher=fetch,method='POST'){
 }
 export function normalize(p,sector,now=Date.now()){
   // Use the ordinary sale price. Never add conditional vouchers, gifts or trade-in values.
-  const valid=(p.productPrices||[]).filter(x=>x.scenario===0&&x.isCanBuy===true&&Number(x.price)>0&&Number(x.sysPrice)>Number(x.price)&&!x.isSpecialPolicy&&!x.backtoSchool&&!x.isDiscountExtra&&!x.applyHourRange&&!x.applyDate&&(!x.startDate||Date.parse(x.startDate+'+07:00')<=now)&&(!x.endDate||Date.parse(x.endDate+'+07:00')>=now));
+  const valid=(p.productPrices||[]).filter(x=>x.scenario===0&&x.isCanBuy===true&&Number(x.price)>0&&!x.isSpecialPolicy&&!x.backtoSchool&&!x.isDiscountExtra&&!x.applyHourRange&&!x.applyDate&&(!x.startDate||Date.parse(x.startDate+'+07:00')<=now)&&(!x.endDate||Date.parse(x.endDate+'+07:00')>=now));
   const price=valid[0];if(!price||!p.productCode||!p.url||p.hiddenPrice)return null;
   const link=new URL(p.url,'https://www.thegioididong.com/');if(link.origin!=='https://www.thegioididong.com')return null;
-  const sale=Number(price.price),original=Number(price.sysPrice),amount=original-sale;
-  return {code:String(p.productCode),name:p.name,sector,group:p.cateName||'Chưa phân nhóm',brand:canonicalBrand(p.brand?.brandName),sourceBrand:p.brand?.brandName||'',model:p.productNameSKU?.trim()||p.modelName?.trim()||p.name,modelId:String(p.productIdRef||p.id||''),price:sale,original,amount,percent:amount/original*100,url:link.href,image:p.avatar||'',rating:p.rate||0,reviews:p.totalRate||0,variant:p.variantName||'',endsAt:price.endDate||null,priceLabel:price.label||'',warning:price.warningText||''};
+  const sale=Number(price.price),original=Number(price.sysPrice)>0?Number(price.sysPrice):null,amount=original===null?null:Math.max(0,original-sale);
+  return {code:String(p.productCode),name:p.name,sector,group:p.cateName||'Chưa phân nhóm',brand:canonicalBrand(p.brand?.brandName),sourceBrand:p.brand?.brandName||'',model:p.productNameSKU?.trim()||p.modelName?.trim()||p.name,modelId:String(p.productIdRef||p.id||''),price:sale,original,amount,percent:original===null?null:amount/original*100,hasDiscount:amount>0,url:link.href,image:p.avatar||'',rating:p.rate||0,reviews:p.totalRate||0,variant:p.variantName||'',endsAt:price.endDate||null,priceLabel:price.label||'',warning:price.warningText||''};
 }
 export async function productDetail(code,sector,ctx){
   return cached('detail:'+sector+':'+code,async()=>{
     const d=await source('/Product/GetProductDetail',{productCode:code,provinceId:1020},fetch,'GET');
     if(String(d.productCode)!==code)throw Error('Nguồn trả sai mã phiên bản');
     const labels=(d.filter||[]).flatMap(g=>g.values||[]).filter(v=>v.productCodes?.includes(code)).map(v=>v.name);
-    const suffix=labels.filter(label=>!d.name?.includes(label)).join(' / ');
+    const suffix=labels.filter(label=>!d.name?.replaceAll(' ','').includes(label.replaceAll(' ',''))).join(' / ');
     const p=normalize({...d,name:d.name+(suffix?' · '+suffix:''),cateName:d.categoryName,modelName:d.name,productNameSKU:d.name,variantName:labels.join(' / ')},sector);
     return {product:p?{...p,detailLookup:true}:null,variants:[...new Set([code,...(d.lstUrlMapProductCode||[]).map(v=>String(v.productCode))])],checkedAt:new Date().toISOString()};
   },ctx);

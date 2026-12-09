@@ -17,6 +17,10 @@ assert(!generateContent([p],{includeLinks:false}).includes(p.url));
 assert.equal(generateContent([p,{...p,code:'100002',name:'Sản phẩm thứ hai'}],{layout:'separate'}).split(DEFAULT_SHOP.address).length-1,2);
 assert.throws(()=>generateContent([],{}));assert.throws(()=>contentFacts({...p,price:0}));
 assert.throws(()=>generateContent([p],{shop:{name:'',address:''}}));
+for(const type of ['post','consult','intro']){
+ const text=generateContent([{...p,original:p.price}],{type});assert(text.includes('Không có giảm giá trực tiếp'));assert(!/Giảm 0|giảm 0|Tiết kiệm 0/.test(text));
+ const unknown=generateContent([{...p,original:null}],{type});assert(unknown.includes('Chưa có giá gốc để đối chiếu'));assert(!unknown.includes('Giá tham chiếu: 0₫'));assert(!unknown.includes('0%'));
+}
 const elements=new Map(),element=id=>{if(!elements.has(id))elements.set(id,{value:'',checked:false,innerHTML:'',textContent:'',disabled:false,style:{},classList:{toggle(){}},insertAdjacentHTML(){},addEventListener(){}});return elements.get(id)};
 element('view').value='all';element('content-type').value='consult';element('content-layout').value='combined';element('content-links').checked=true;
 const saved=new Map(),context=vm.createContext({document:{getElementById:element,querySelectorAll:()=>[]},localStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},console,Intl,Date,Map,Set,setTimeout,clearTimeout,AbortSignal,Blob,URL});
