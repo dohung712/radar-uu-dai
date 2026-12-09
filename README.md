@@ -1,0 +1,84 @@
+# Radar ưu đãi Đà Nẵng
+
+Tool chạy trên máy để tìm sản phẩm giảm giá, kiểm tra tồn hàng tại Đà Nẵng, xuất danh sách Excel/CSV và tạo nội dung, ảnh truyền thông cho cửa hàng.
+
+**Không cần tài khoản ChatGPT, gói ChatGPT trả phí, API key hoặc npm install.** Cần Internet để đọc giá, tồn hàng và ảnh sản phẩm từ Thế Giới Di Động. Nội dung được tạo theo mẫu, ảnh được dựng bằng canvas trên máy.
+
+## Tải và mở trên Windows
+
+1. Trên GitHub, bấm **Code → Download ZIP** rồi giải nén toàn bộ.
+2. Cài **Node.js 24 trở lên** từ [nodejs.org](https://nodejs.org/) nếu máy chưa có. Mở lại cửa sổ PowerShell sau khi cài.
+3. Nhấp đúp **Mo-cong-cu.cmd**. Tool tự dựng và mở trình duyệt tại **http://127.0.0.1:8787**.
+4. Để tắt tool chạy nền, nhấp đúp **Tat-cong-cu.cmd**. Đóng trình duyệt không tự tắt tiến trình nền.
+
+Không phải mở ChatGPT để dùng. Sau khi khởi động lại Windows, mở lại file `Mo-cong-cu.cmd`.
+
+### Dùng PowerShell
+
+Mở PowerShell trong thư mục đã giải nén:
+
+```powershell
+.\Mo-cong-cu.cmd
+```
+
+Hoặc dùng `Mo-cong-cu.ps1` nếu chính sách máy cho phép script. Không cần thay đổi ExecutionPolicy; file CMD là cách mở thay thế.
+
+Dùng dòng lệnh trực tiếp:
+
+```powershell
+node scripts/start.mjs
+node scripts/stop.mjs
+```
+
+Nếu cổng 8787 đang có một bản Radar khác chạy, tắt bản đó trước. Có thể chọn cổng riêng cho phiên PowerShell; dùng cùng giá trị khi mở và tắt:
+
+```powershell
+$env:RADAR_PORT = '8789'
+node scripts/start.mjs
+node scripts/stop.mjs
+```
+
+## Cách dùng
+
+1. Chọn **Nhóm hàng** trước khi quét, ví dụ Sạc dự phòng, Tai nghe, Màn hình máy tính. Danh sách nhóm có sẵn ngay khi mở.
+2. Bấm **Quét nhóm này**. Bỏ chọn nhóm để quét cả ngành; chọn tất cả ngành/nhóm để quét toàn bộ.
+3. Lọc tiếp theo hãng, model, từ khóa. Chọn hiển thị 10 hoặc 20 sản phẩm; xếp theo % giảm hoặc tiền giảm.
+4. Bấm **Xuất danh sách đang lọc** để tải CSV (mở được trong Excel). Trong Excel, bật Dữ liệu → Bộ lọc; lưu thành XLSX nếu cần.
+5. Tích chọn tối đa 20 sản phẩm, rồi chọn **Tạo nội dung** hoặc **Tạo ảnh truyền thông**.
+
+Nội dung có mẫu bài đăng, tư vấn và giới thiệu. Ảnh Signature PNG 1080×1350 có ảnh sản phẩm thật, tên, giá gốc, giá sau giảm, mức giảm và địa chỉ. Chọn ảnh riêng từng sản phẩm hoặc bộ tối đa 4 sản phẩm/ảnh; bố cục tự điều chỉnh khi có 1–4 mẫu.
+
+## Đổi cửa hàng cho người dùng khác
+
+Mở **Chỉnh sửa thông tin cửa hàng**, thay tên, địa chỉ và số điện thoại/Zalo rồi lưu. Thông tin được lưu trong trình duyệt của người đó và áp dụng cho nội dung/ảnh mới.
+
+Mặc định là TOPZONE – THẾ GIỚI DI ĐỘNG, 351 Nguyễn Hữu Thọ, P. Hòa Cường, Đà Nẵng (Ngã tư Phan Đăng Lưu).
+
+**Phạm vi hiện tại vẫn là tồn hàng tại Đà Nẵng** theo địa giới của nguồn (có thể gồm địa bàn Quảng Nam cũ). Đổi địa chỉ cửa hàng không tự đổi tỉnh kiểm tra tồn. Chỉ ghi còn hàng tại chính cửa hàng khi nguồn xác nhận đúng địa chỉ.
+
+## Cách dữ liệu hoạt động
+
+- Quét thủ công, không tự quét mỗi 5 phút và không cài lịch chạy nền hằng ngày.
+- Chỉ đọc nhóm/ngành đã chọn; đối chiếu các ứng viên dẫn đầu theo bộ lọc, không quét tồn tất cả sản phẩm cùng lúc.
+- Tiền giảm = giá gốc − giá bán; % giảm = tiền giảm ÷ giá gốc × 100. Không cộng voucher, quà tặng, thu cũ hoặc điều kiện đặc biệt.
+- Giá/tồn được kiểm tra lại trước khi tạo nội dung/ảnh. Kết quả máy chủ có thể đệm tối đa 2 phút; bản viết/ảnh quá 5 phút cần kiểm tra lại.
+- Nguồn có thể thay đổi hoặc tạm lỗi. Tool hiển thị phần chưa xác minh và chênh lệch số lượng nguồn; không xem lỗi nguồn là hết hàng.
+- Ảnh và dữ liệu sản phẩm lấy từ nguồn; đây là công cụ độc lập, không phải website chính thức của Thế Giới Di Động.
+
+## Kiểm tra và phát triển
+
+Không có thư viện bên ngoài. Node.js 24+:
+
+```powershell
+node scripts/build.mjs
+node scripts/test-all.mjs
+node scripts/validate-artifact.mjs
+```
+
+Bộ kiểm thử mặc định dùng dữ liệu giả lập, không gọi nguồn. `scripts/test.mjs` là kiểm thử trực tiếp có gọi mạng. Danh sách nhóm ban đầu ở `worker/scan-groups.mjs`; có thể cập nhật thủ công bằng `node scripts/discover-scan-groups.mjs` (sẽ đọc các danh mục nguồn).
+
+Chạy ở chế độ hiện log trong terminal: `node scripts/dev.mjs` sau khi build. Log của chế độ chạy nền nằm trong `logs/server.log` và `logs/error.log`.
+
+## Nội dung kho chia sẻ
+
+Chỉ chứa mã nguồn, kiểm thử và hướng dẫn. Không chứa tài khoản, token, lịch sử Git của bản Sites, file cấu hình Sites, dữ liệu xuất của người dùng, nhật ký máy hoặc bộ Node.js cài riêng. Thư mục `runtime/`, `logs/`, `dist/` và `.env` được bỏ qua bằng `.gitignore`.
