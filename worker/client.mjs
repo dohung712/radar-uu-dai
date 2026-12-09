@@ -10,7 +10,8 @@ let sectors=[],scanGroups=[],sector='all',metric='percent',data=[],reports={},ru
 let scopeRevision=0,scopeWorking=false,scopeState=null,scopeTimer=null,scanGeneration=0;
 let lastCardsScope='',lastCardsHtml='',scanTargetCount=0;
 const displayedProducts=new Map(),displayedStocks=new Map();
-const compare=(a,b,m=metric)=>b[m]-a[m]||b.amount-a.amount||a.price-b.price||a.code.localeCompare(b.code);
+const resolvedFamilies=new Map();
+const compare=(a,b,m=metric)=>compareProducts(a,b,m);
 function displayLimit(){return $('result-limit').value==='10'?10:20}
 function scope(){return {sector,group:$('group').value,brand:$('brand').value,model:$('model').value,query:$('search').value}}
 function filtered(){return filterProducts(data,scope())}
@@ -57,16 +58,17 @@ function render(){
   $('freshness').textContent=ts.length?'Giá theo bộ lọc được đọc từ '+time(ts[0])+' đến '+time(ts.at(-1))+'. Bấm số cửa hàng để xem giờ xác minh tồn hàng. '+(running?'Đang quét — kết quả tạm thời.':errors.length?'Có phần danh mục nguồn chưa xác minh đủ.':warnings.length?'Đã đọc hết trang; có chênh lệch tổng nguồn.':'Đã kết thúc lần quét danh mục.'):running?'Đang đọc danh mục và đối chiếu cửa hàng.':'Chưa có ưu đãi còn hàng phù hợp đã xác nhận.';
   const f=scope(),selection=[sectors.find(s=>s.id===sector)?.name,f.group,f.brand,f.model].filter(Boolean);
   const prefix=selection.length?selection.join(' / '):'Tất cả ngành hàng';
-  let state=scopeState?.pending?'Đang đối chiếu ứng viên trong bộ lọc; kết quả tạm thời.':scopeState?.errors?.length?'Có '+scopeState.errors.length+' sản phẩm chưa xác minh được tồn hàng; xếp hạng chưa đầy đủ.':scopeState?'Đã đối chiếu '+(view==='all'?displayLimit()+' ưu đãi dẫn đầu hoặc toàn bộ nếu ít hơn':'top '+displayLimit()+' của từng '+(view==='sector'?'ngành':'nhóm'))+' theo '+(metric==='percent'?'% giảm':'số tiền giảm')+' trong bộ lọc.':'Xếp hạng từ các ứng viên của từng ngành và nhóm hàng.';
+  let state=scopeState?.pending?'Đang tra cứu phiên bản và đối chiếu tồn; kết quả tạm thời.':scopeState?.errors?.length?'Có '+scopeState.errors.length+' phần chưa xác minh; xem thông tin bên dưới. '+scopeState.errors.join(' · '):scopeState?'Đã đối chiếu '+(view==='all'?displayLimit()+' ưu đãi dẫn đầu hoặc toàn bộ nếu ít hơn':'top '+displayLimit()+' của từng '+(view==='sector'?'ngành':'nhóm'))+' theo '+SORT_LABELS[metric]+' trong bộ lọc.':'Xếp hạng từ các ứng viên của từng ngành và nhóm hàng.';
   if(running)state+=' Danh mục đang được bổ sung.';
-  $('scope-summary').textContent=prefix+' · '+candidates.length+' sản phẩm có giảm giá phù hợp · '+list.length+' sản phẩm đã xác nhận còn hàng. '+state;
+  $('scope-summary').textContent=prefix+' · Tìm và sắp xếp trên toàn bộ '+unique(data).length+' sản phẩm giảm giá đã tải, không chỉ 20 dòng. '+candidates.length+' phù hợp · '+list.length+' đã xác nhận còn hàng · hiển thị '+Math.min(list.length,displayLimit())+(view==='all'?' dòng đầu. ':' dòng mỗi nhóm. ')+state;
   $('scope-summary').classList.toggle('pending',!!scopeState?.pending);
   $('export').disabled=!!scopeState?.pending||!list.length;
   updateScanTarget();renderSelection();renderContentControls();
 }
 function productTable(ps){
  if(!ps.length)return '';
- return '<div class="deal-table-wrap"><table class="deal-table"><thead><tr><th>Chọn</th><th>Sản phẩm</th><th>Giá gốc</th><th>Giá sau giảm</th><th>Tiết kiệm</th><th>Giảm %</th><th>Tồn tại Đà Nẵng</th></tr></thead><tbody>'+ps.map((p,i)=>{const st=stocks.get(p.code);return '<tr><td>'+selectedCheckbox(p,true)+'</td><td class="deal-name"><span class="row-rank">'+(i+1)+'</span><a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.name)+'</a><small>'+esc(p.brand)+' · '+esc(p.group)+'<br>Model: '+esc(p.model)+(p.warning?'<br>'+esc(p.warning):'')+'</small></td><td><span class="deal-old">'+money(p.original)+'</span></td><td><strong class="deal-price">'+money(p.price)+'</strong><small>Giá '+time(p.priceCheckedAt)+'</small></td><td><strong class="deal-saving">'+money(p.amount)+'</strong></td><td><span class="discount">−'+pct(p.percent)+'</span></td><td><button class="link-btn" data-stock="'+esc(p.code)+'">'+st.stores.length+' cửa hàng</button></td></tr>'}).join('')+'</tbody></table></div>';
+ const heading=(label,key)=>{const active=metric===key||metric.startsWith(key+'-'),ascending=metric.endsWith('-asc'),next=active?(ascending?(key==='percent'||key==='amount'?key:key+'-desc'):key+'-asc'):(key==='name'||key==='price'?key+'-asc':key);return '<th aria-sort="'+(active?(ascending?'ascending':'descending'):'none')+'"><button class="link-btn" data-sort="'+next+'">'+label+(active?(ascending?' ↑':' ↓'):' ↕')+'</button></th>'};
+ return '<div class="deal-table-wrap"><table class="deal-table"><thead><tr><th>Chọn</th>'+heading('Sản phẩm','name')+'<th>Giá gốc</th>'+heading('Giá sau giảm','price')+heading('Tiết kiệm','amount')+heading('Giảm %','percent')+'<th>Tồn tại Đà Nẵng</th></tr></thead><tbody>'+ps.map((p,i)=>{const st=stocks.get(p.code);return '<tr><td>'+selectedCheckbox(p,true)+'</td><td class="deal-name"><span class="row-rank">'+(i+1)+'</span><a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.name)+'</a><small>'+esc(p.brand)+' · '+esc(p.group)+'<br>Model: '+esc(p.model)+(p.warning?'<br>'+esc(p.warning):'')+'</small></td><td><span class="deal-old">'+money(p.original)+'</span></td><td><strong class="deal-price">'+money(p.price)+'</strong><small>Giá '+time(p.priceCheckedAt)+'</small></td><td><strong class="deal-saving">'+money(p.amount)+'</strong></td><td><span class="discount">−'+pct(p.percent)+'</span></td><td><button class="link-btn" data-stock="'+esc(p.code)+'">'+st.stores.length+' cửa hàng</button></td></tr>'}).join('')+'</tbody></table></div>';
 }
 async function check(p){let old=stocks.get(p.code);if(old&&Date.now()-Date.parse(old.checkedAt)<120000)return old;if(stockPending.has(p.code))return stockPending.get(p.code);let promise=get('/api/stock?code='+encodeURIComponent(p.code)).then(j=>{stocks.set(p.code,j);return j}).finally(()=>stockPending.delete(p.code));stockPending.set(p.code,promise);return promise}
 function requestScopeCheck(delay=180){
@@ -77,12 +79,34 @@ function requestScopeCheck(delay=180){
 async function verifyScoped(){
   if(scopeWorking||!needsScopeCheck())return;
   const revision=scopeRevision,generation=scanGeneration,problems=[];
-  const tasks=rankingTasks(filtered(),$('view').value,metric,displayLimit());
   scopeWorking=true;
-  try{await pool(tasks,2,async task=>{let count=0;for(let p of task.products){if(revision!==scopeRevision||generation!==scanGeneration)return;try{let st=await check(p);if(st.stores.length)count++}catch(e){problems.push(p.name+': '+e.message);break}scheduleRender();if(count>=task.limit)break}})}
+  try{
+    await resolveQueryVariants(revision,generation,problems);
+    const tasks=revision===scopeRevision&&generation===scanGeneration?rankingTasks(filtered(),$('view').value,metric,displayLimit()):[];
+    await pool(tasks,2,async task=>{let count=0;for(let p of task.products){if(revision!==scopeRevision||generation!==scanGeneration)return;try{let st=await check(p);if(st.stores.length)count++}catch(e){problems.push(p.name+': '+e.message);continue}scheduleRender();if(count>=task.limit)break}})
+  }
   finally{scopeWorking=false}
   if(revision!==scopeRevision||generation!==scanGeneration){if(needsScopeCheck())scopeTimer=setTimeout(verifyScoped,0);return}
   scopeState={pending:false,errors:problems,checkedAt:new Date().toISOString()};render();
+}
+async function resolveQueryVariants(revision,generation,problems){
+  const f=scope(),query=familyQuery(f.query);
+  if(query.length<3||!/[a-z]/.test(query))return;
+  const families=new Map();
+  for(const p of filterProducts(data,{...f,model:'',query})){
+    const key=p.sector+':'+(p.familyCode||p.modelId||p.code);if(!families.has(key))families.set(key,p);
+  }
+  const unresolved=[...families].filter(([key])=>!resolvedFamilies.has(key));
+  if(unresolved.length>5)problems.push('Từ khóa còn rộng; đã tra phiên bản của 5 model. Thêm tên model để tra chính xác hơn.');
+  await pool(unresolved.slice(0,5),2,async([key,p])=>{
+    try{const j=await get('/api/variants?sector='+encodeURIComponent(p.sector)+'&code='+encodeURIComponent(p.code));
+      if(generation!==scanGeneration||revision!==scopeRevision)return;
+      if(!Array.isArray(j.products))throw Error('Nguồn thiếu phiên bản');
+      data=unique([...data,...j.products.map(x=>({...x,familyCode:p.familyCode||p.modelId||p.code}))]);
+      if(j.problems?.length||j.truncated)problems.push(p.name+': một số phiên bản chưa đọc được.');else{resolvedFamilies.set(key,true);for(const x of j.products)resolvedFamilies.set(x.sector+':'+x.modelId,true)}
+    }catch(e){problems.push('Tra phiên bản '+p.name+': '+e.message)}
+  });
+  updateFacets();
 }
 async function leaders(ps,m){let count=0;for(let p of unique(ps).sort((a,b)=>compare(a,b,m))){try{let st=await check(p);if(st.stores.length)count++}catch(e){errors.push('Tồn hàng '+p.name+': '+e.message);return false}scheduleRender();if(count>=3)break}return true}
 function scanTargets(){
@@ -112,7 +136,7 @@ async function scanSector(s){
   }catch(e){r.state='Lỗi nguồn';errors.push(s.name+': '+e.message)}scheduleRender(true);
 }
 async function scan(){
-  if(running)return;const targets=scanTargets();if(!targets.length){$('status').textContent='Nhóm này chưa có danh mục quét riêng; hãy chọn ngành và quét ngành đó.';return}scanTargetCount=targets.length;clearTimeout(timer);scanGeneration++;running=true;scanStarted=new Date().toISOString();finished=null;data=[];errors=[];warnings=[];reports={};stocks.clear();scopeRevision++;clearTimeout(scopeTimer);scopeState=null;
+  if(running)return;const targets=scanTargets();if(!targets.length){$('status').textContent='Nhóm này chưa có danh mục quét riêng; hãy chọn ngành và quét ngành đó.';return}scanTargetCount=targets.length;clearTimeout(timer);scanGeneration++;running=true;scanStarted=new Date().toISOString();finished=null;data=[];errors=[];warnings=[];reports={};stocks.clear();resolvedFamilies.clear();scopeRevision++;clearTimeout(scopeTimer);scopeState=null;
   $('refresh').disabled=true;$('refresh').textContent='Đang quét…';$('status').textContent='Đang đọc danh mục và đối chiếu cửa hàng tại Đà Nẵng';$('timestamp').textContent='Bắt đầu '+time(scanStarted);render();
   await pool(targets,2,scanSector);running=false;finished=new Date().toISOString();$('refresh').disabled=false;$('refresh').textContent='Quét ngay';$('status').textContent=errors.length?'Đã kết thúc quét · có phần chưa xác minh':warnings.length?'Đã quét xong · có lưu ý số lượng nguồn':'Đã quét xong · ưu đãi còn hàng tại Đà Nẵng';$('timestamp').textContent='Hoàn tất '+time(finished);updateFacets();requestScopeCheck();
 }
@@ -123,13 +147,16 @@ $('sector-filter').onchange=()=>chooseSector($('sector-filter').value);
 $('group').onchange=()=>{for(let id of ['brand','model'])$(id).value='';updateFacets();requestScopeCheck()};
 $('brand').onchange=()=>{$('model').value='';updateFacets();requestScopeCheck()};
 $('model').onchange=()=>requestScopeCheck();
-$('search').oninput=()=>requestScopeCheck(350);
+$('search').oninput=()=>{$('model').value='';requestScopeCheck(600)};
 $('view').onchange=()=>requestScopeCheck();
 $('result-limit').onchange=()=>requestScopeCheck();
 $('clear-filters').onclick=()=>{$('search').value='';chooseSector('all')};
-document.querySelectorAll('[data-metric]').forEach(b=>b.onclick=()=>{metric=b.dataset.metric;document.querySelectorAll('[data-metric]').forEach(x=>x.classList.toggle('on',x===b));requestScopeCheck()});
+function chooseSort(value){if(!SORT_LABELS[value])return;metric=value;$('sort-order').value=value;document.querySelectorAll('[data-metric]').forEach(x=>x.classList.toggle('on',x.dataset.metric===value));requestScopeCheck()}
+$('sort-order').onchange=()=>chooseSort($('sort-order').value);
+document.querySelectorAll('[data-metric]').forEach(b=>b.onclick=()=>chooseSort(b.dataset.metric));
 $('refresh').onclick=scan;
 $('cards').onclick=e=>{
+  const sort=e.target.closest('[data-sort]');if(sort){chooseSort(sort.dataset.sort);return}
   const b=e.target.closest('[data-stock]');if(!b)return;const code=b.dataset.stock,p=data.find(p=>p.code===code)||displayedProducts.get(code),st=stocks.get(code)||displayedStocks.get(code);
   if(!p||!st?.stores?.length){$('selection-feedback').textContent='Thông tin sản phẩm đang cập nhật. Vui lòng thử lại sau khi quét xong.';return}
   $('store-title').textContent=p.name;$('store-body').innerHTML='<p><small>'+esc(p.brand)+' · '+esc(p.model)+'<br>Tồn hàng kiểm tra '+time(st.checkedAt)+' · Mã '+esc(p.code)+'</small></p><ul>'+st.stores.map(s=>'<li><b>'+esc(s.name)+'</b><br>'+esc(s.address)+(s.oldAddress?'<br><small>Địa chỉ cũ: '+esc(s.oldAddress)+'</small>':'')+(s.map?.startsWith('https://maps.google.com/')?'<br><a href="'+esc(s.map)+'" target="_blank" rel="noopener">Xem bản đồ</a>':'')+'</li>').join('')+'</ul><p><small>Xác nhận lại tồn hàng và giá tại trang sản phẩm trước khi đặt mua.</small></p>';$('stores').showModal();
@@ -139,7 +166,7 @@ $('export').onclick=()=>{
   if(scopeState?.pending)return;
   const ps=unique(confirmed(filtered())).sort((a,b)=>compare(a,b)),f=scope();
   const status=(running?'Danh mục đang quét':errors.length?'Danh mục có phần chưa đầy đủ':warnings.length?'Đã hết trang; chênh lệch tổng nguồn: '+warnings.join(' | '):'Danh mục đã quét')+'; '+(scopeState?.errors?.length?'Bộ lọc còn lỗi xác minh tồn':scopeState?'Đã đối chiếu ứng viên theo bộ lọc':'Đã đối chiếu ứng viên ngành/nhóm');
-  const rows=[['Ngành hàng','Nhóm hàng','Hãng','Model','Mã sản phẩm','Sản phẩm','Phiên bản','Giá gốc','Giá bán','Tiền giảm','Phần trăm giảm','Giờ đọc giá','Giờ xác minh tồn','Cửa hàng còn hàng Đà Nẵng','Địa chỉ','Link','Xếp theo','Trạng thái đối chiếu','Bộ lọc nhóm','Bộ lọc hãng','Bộ lọc model','Từ khóa'],...ps.map(p=>{const st=stocks.get(p.code);return [sectors.find(s=>s.id===p.sector)?.name,p.group,p.brand,p.model,p.code,p.name,p.variant,p.original,p.price,p.amount,p.percent.toFixed(2),p.priceCheckedAt,st.checkedAt,st.stores.map(s=>s.name).join(' | '),st.stores.map(s=>s.address).join(' | '),p.url,metric==='percent'?'% giảm':'Tiền giảm',status,f.group,f.brand,f.model,f.query]})];
+  const rows=[['Ngành hàng','Nhóm hàng','Hãng','Model','Mã sản phẩm','Sản phẩm','Phiên bản','Giá gốc','Giá bán','Tiền giảm','Phần trăm giảm','Giờ đọc giá','Giờ xác minh tồn','Cửa hàng còn hàng Đà Nẵng','Địa chỉ','Link','Xếp theo','Trạng thái đối chiếu','Bộ lọc nhóm','Bộ lọc hãng','Bộ lọc model','Từ khóa'],...ps.map(p=>{const st=stocks.get(p.code);return [sectors.find(s=>s.id===p.sector)?.name,p.group,p.brand,p.model,p.code,p.name,p.variant,p.original,p.price,p.amount,p.percent.toFixed(2),p.priceCheckedAt,st.checkedAt,st.stores.map(s=>s.name).join(' | '),st.stores.map(s=>s.address).join(' | '),p.url,SORT_LABELS[metric],status,f.group,f.brand,f.model,f.query]})];
   const cell=x=>'"'+String(x??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';
   const blob=new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='uu-dai-da-nang-theo-bo-loc-'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };

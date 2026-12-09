@@ -19,7 +19,7 @@ assert.equal(filterProducts(products,{sector:'laptop',brand:'Samsung'}).length,0
 assert.deepEqual(rankingTasks(filterProducts(products,{model:'Galaxy A57'}),'group','amount')[0].products.map(p=>p.code),['100005','100002']);
 assert.equal(rankingTasks(products,'all','percent')[0].limit,20);
 const raw={productCode:'100006',name:'Variant',modelName:'Model từ nguồn',productNameSKU:'SKU',url:'dtdd/test',brand:{brandName:' Samsung '},productPrices:[{scenario:0,isCanBuy:true,price:90,sysPrice:100}]};
-assert.equal(normalize(raw,'dtdd').model,'Model từ nguồn');assert.equal(normalize(raw,'dtdd').brand,'Samsung');
+assert.equal(normalize(raw,'dtdd').model,'SKU');assert.equal(normalize(raw,'dtdd').brand,'Samsung');
 assert.equal(normalize({...raw,modelName:null,productNameSKU:null},'dtdd').model,'Variant');
 for(const b of ['Macbook','iPhone (Apple)','Ipad (Apple)','Apple'])assert.equal(canonicalBrand(b),'Apple');
 const client=clientSource();

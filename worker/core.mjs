@@ -17,10 +17,10 @@ export function canonicalBrand(value){
   const aliases={'iphone (apple)':'Apple','ipad (apple)':'Apple','macbook':'Apple','hp':'HP','msi':'MSI','asus':'ASUS','oppo':'OPPO','vivo':'vivo'};
   return aliases[name.toLocaleLowerCase('vi')]||name||'Chưa rõ hãng';
 }
-export async function source(path,body,fetcher=fetch){
+export async function source(path,body,fetcher=fetch,method='POST'){
   const started=Date.now();let r;
   for(let attempt=0;attempt<2;attempt++){
-    try{r=await fetcher(BASE+path,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'Mozilla/5.0 (compatible; RadarUuDai/1.0)',os:'WebTGDD',siteid:'1',platform:'1',provinceid:'1020',deviceid:'radar-public-web'},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});break}
+    try{r=await fetcher(BASE+path+(method==='GET'?'?'+new URLSearchParams(body):''),{method,headers:{'Content-Type':'application/json','User-Agent':'Mozilla/5.0 (compatible; RadarUuDai/1.0)',os:'WebTGDD',siteid:'1',platform:'1',provinceid:'1020',deviceid:'radar-public-web'},...(method==='GET'?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(25000)});break}
     catch(e){
       const transient=e instanceof TypeError||['ECONNRESET','EPIPE','EAI_AGAIN','UND_ERR_SOCKET'].includes(e.cause?.code);
       if(attempt||!transient||Date.now()-started>3000)throw e;
@@ -36,7 +36,17 @@ export function normalize(p,sector,now=Date.now()){
   const price=valid[0];if(!price||!p.productCode||!p.url||p.hiddenPrice)return null;
   const link=new URL(p.url,'https://www.thegioididong.com/');if(link.origin!=='https://www.thegioididong.com')return null;
   const sale=Number(price.price),original=Number(price.sysPrice),amount=original-sale;
-  return {code:String(p.productCode),name:p.name,sector,group:p.cateName||'Chưa phân nhóm',brand:canonicalBrand(p.brand?.brandName),sourceBrand:p.brand?.brandName||'',model:p.modelName?.trim()||p.productNameSKU?.trim()||p.name,modelId:String(p.productIdRef||p.id||''),price:sale,original,amount,percent:amount/original*100,url:link.href,image:p.avatar||'',rating:p.rate||0,reviews:p.totalRate||0,variant:p.variantName||'',endsAt:price.endDate||null,priceLabel:price.label||'',warning:price.warningText||''};
+  return {code:String(p.productCode),name:p.name,sector,group:p.cateName||'Chưa phân nhóm',brand:canonicalBrand(p.brand?.brandName),sourceBrand:p.brand?.brandName||'',model:p.productNameSKU?.trim()||p.modelName?.trim()||p.name,modelId:String(p.productIdRef||p.id||''),price:sale,original,amount,percent:amount/original*100,url:link.href,image:p.avatar||'',rating:p.rate||0,reviews:p.totalRate||0,variant:p.variantName||'',endsAt:price.endDate||null,priceLabel:price.label||'',warning:price.warningText||''};
+}
+export async function productDetail(code,sector,ctx){
+  return cached('detail:'+sector+':'+code,async()=>{
+    const d=await source('/Product/GetProductDetail',{productCode:code,provinceId:1020},fetch,'GET');
+    if(String(d.productCode)!==code)throw Error('Nguồn trả sai mã phiên bản');
+    const labels=(d.filter||[]).flatMap(g=>g.values||[]).filter(v=>v.productCodes?.includes(code)).map(v=>v.name);
+    const suffix=labels.filter(label=>!d.name?.includes(label)).join(' / ');
+    const p=normalize({...d,name:d.name+(suffix?' · '+suffix:''),cateName:d.categoryName,modelName:d.name,productNameSKU:d.name,variantName:labels.join(' / ')},sector);
+    return {product:p?{...p,detailLookup:true}:null,variants:[...new Set([code,...(d.lstUrlMapProductCode||[]).map(v=>String(v.productCode))])],checkedAt:new Date().toISOString()};
+  },ctx);
 }
 export function compare(a,b,metric='percent'){return b[metric]-a[metric]||b.amount-a.amount||a.price-b.price||a.code.localeCompare(b.code)}
 export function filterStores(d){
@@ -51,6 +61,15 @@ export async function cached(key,fn,ctx){
 }
 export async function api(url,ctx){
   if(url.pathname==='/api/config')return {sectors:SECTORS,scanGroups:SCAN_GROUPS,provinceId:1020,provinceName:'Đà Nẵng',refreshSeconds:0,cacheSeconds:120};
+  if(['/api/product','/api/variants'].includes(url.pathname)){
+    const code=url.searchParams.get('code'),sector=url.searchParams.get('sector');
+    if(!/^\d{6,30}$/.test(code||'')||!SECTORS.some(s=>s.id===sector))throw Error('Mã sản phẩm hoặc ngành không hợp lệ');
+    const first=await productDetail(code,sector,ctx);
+    if(url.pathname==='/api/product')return first;
+    const codes=first.variants.slice(0,60),products=[],problems=[];let i=0;
+    await Promise.all(Array.from({length:Math.min(3,codes.length)},async()=>{while(i<codes.length){const code=codes[i++];try{const j=await productDetail(code,sector,ctx);if(j.product)products.push({...j.product,priceCheckedAt:j.checkedAt})}catch(e){problems.push(code+': '+e.message)}}}));
+    return {products,problems,truncated:first.variants.length>60,checkedAt:new Date().toISOString()};
+  }
   if(url.pathname==='/api/catalog'){
     const sector=url.searchParams.get('sector'),page=Number(url.searchParams.get('page')||0);
     if(!SECTORS.some(s=>s.id===sector)||!Number.isInteger(page)||page<0||page>100)throw new Error('Tham số danh mục không hợp lệ');

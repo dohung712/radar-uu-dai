@@ -17,7 +17,7 @@
     "start": "node scripts/start.mjs",
     "stop": "node scripts/stop.mjs"
   },
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Radar ưu đãi Đà Nẵng: quét theo nhóm, xác minh tồn, xuất CSV và ảnh truyền thông.",
   "engines": {
     "node": ">=24"

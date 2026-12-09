@@ -31,16 +31,17 @@ function buildDraft(){
 }
 async function refreshContentProducts(requested){
   const buckets=new Map(),ready=[],problems=new Map();
-  for(const p of requested){const key=JSON.stringify([p.sector,p.catalogGroup||'',p.catalogPath||'']);if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(p)}
+  for(const p of requested){const key=JSON.stringify([p.sector,p.catalogGroup||'',p.catalogPath||'',p.detailLookup?p.code:'']);if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(p)}
   await pool([...buckets],2,async([key,ps])=>{
-    const [sector,catalogGroup,catalogPath]=JSON.parse(key);
+    const [sector,catalogGroup,catalogPath,detailCode]=JSON.parse(key);
     const wanted=new Set(ps.map(p=>p.code)),found=new Map();
     try{
-      let page=0;for(;;){const j=await get('/api/catalog?sector='+encodeURIComponent(sector)+'&page='+page+(catalogGroup?'&group='+encodeURIComponent(catalogGroup)+'&path='+encodeURIComponent(catalogPath):''));
+      if(detailCode){const j=await get('/api/product?sector='+encodeURIComponent(sector)+'&code='+encodeURIComponent(detailCode));if(j.product)found.set(detailCode,{...j.product,priceCheckedAt:j.checkedAt})}
+      else {let page=0;for(;;){const j=await get('/api/catalog?sector='+encodeURIComponent(sector)+'&page='+page+(catalogGroup?'&group='+encodeURIComponent(catalogGroup)+'&path='+encodeURIComponent(catalogPath):''));
         for(const p of j.products)if(wanted.has(p.code))found.set(p.code,{...p,priceCheckedAt:j.checkedAt});
         if(found.size===wanted.size||j.remaining<=0)break;
         if(!j.scanned||++page>100)throw Error('Chưa đọc đủ danh mục để xác minh sản phẩm');
-      }
+      }}
     }catch(e){for(const p of ps)problems.set(p.code,'Chưa xác minh lại được giá: '+e.message);return}
     await pool(ps,3,async old=>{
       const p=found.get(old.code);if(!p){problems.set(old.code,'Không còn xuất hiện trong danh mục giảm giá trả về; chưa đưa vào bản viết.');return}

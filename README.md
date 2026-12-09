@@ -1,5 +1,9 @@
 # Radar ưu đãi Đà Nẵng
 
+**Bản Windows dùng ngay:** tải file ZIP trong [Releases](https://github.com/dohung712/radar-uu-dai/releases/latest), giải nén toàn bộ rồi mở `Mo-cong-cu.cmd`. Bản này kèm Node.js, không cần cài thêm. Kho riêng tư nên link GitHub yêu cầu tài khoản được mời; có thể gửi file ZIP đã tải cho người nhận.
+
+**Cập nhật 1.0.2:** tìm trên toàn bộ danh mục đã quét, không giới hạn trong 20 dòng hiển thị. Hỗ trợ từ khóa rời, `12/256GB`, `12GB/256GB`, và lỗi gõ `ultral`. Tra cứu thêm phiên bản của model khi tìm, giữ riêng mã, giá và màu từng phiên bản. Có 8 chiều sắp xếp theo tên, giá sau giảm, tiền giảm và % giảm; cũng có thể bấm tiêu đề cột. Nhập từ khóa sẽ bỏ lựa chọn model cũ, vẫn giữ ngành/nhóm/hãng. Tìm kiếm chỉ trong ngành/nhóm đã quét; không tự quét tất cả ngành. Từ khóa quá rộng sẽ yêu cầu thêm tên model để tra phiên bản đầy đủ.
+
 Tool chạy trên máy để tìm sản phẩm giảm giá, kiểm tra tồn hàng tại Đà Nẵng, xuất danh sách Excel/CSV và tạo nội dung, ảnh truyền thông cho cửa hàng.
 
 **Không cần tài khoản ChatGPT, gói ChatGPT trả phí, API key hoặc npm install.** Cần Internet để đọc giá, tồn hàng và ảnh sản phẩm từ Thế Giới Di Động. Nội dung được tạo theo mẫu, ảnh được dựng bằng canvas trên máy.
