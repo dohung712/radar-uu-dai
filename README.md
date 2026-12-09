@@ -2,7 +2,9 @@
 
 **Cập nhật 1.0.3:** giữ cả sản phẩm có và không giảm giá khi đọc danh mục. Mặc định hiển thị tất cả; chọn “Lọc giảm giá” để chỉ xem có giảm hoặc không ghi nhận giảm. Tìm cả tên đầy đủ có từ ngành hàng như “Điện thoại iPhone 18 Pro Max 256GB”. Danh sách model, tra phiên bản, xuất CSV, nội dung và ảnh đều hỗ trợ sản phẩm không giảm. Khi chưa có giá gốc từ nguồn, hiển thị rõ chưa đối chiếu; không tự tạo giá gốc hoặc mức giảm. Vẫn chỉ xếp kết quả đã xác nhận còn hàng tại Đà Nẵng, trong phạm vi danh mục nguồn đã đọc.
 
-**Bản Windows dùng ngay:** tải file ZIP trong [Releases](https://github.com/dohung712/radar-uu-dai/releases/latest), giải nén toàn bộ rồi mở `Mo-cong-cu.cmd`. Bản này kèm Node.js, không cần cài thêm. Kho riêng tư nên link GitHub yêu cầu tài khoản được mời; có thể gửi file ZIP đã tải cho người nhận.
+**Dùng trực tiếp trên web:** [Mở Radar ưu đãi](https://radar-uu-dai-tgdd-091226.topzone-8858.chatgpt.site). Link công khai, không cần tải hay cài phần mềm. Kho mã nguồn GitHub cũng đã công khai.
+
+**Bản Windows dùng ngay:** tải file ZIP trong [Releases](https://github.com/dohung712/radar-uu-dai/releases/latest), giải nén toàn bộ rồi mở `Mo-cong-cu.cmd`. Bản này kèm Node.js, không cần cài thêm. Có thể tải và gửi file ZIP cho người khác.
 
 **Cập nhật 1.0.2:** tìm trên toàn bộ danh mục đã quét, không giới hạn trong 20 dòng hiển thị. Hỗ trợ từ khóa rời, `12/256GB`, `12GB/256GB`, và lỗi gõ `ultral`. Tra cứu thêm phiên bản của model khi tìm, giữ riêng mã, giá và màu từng phiên bản. Có 8 chiều sắp xếp theo tên, giá sau giảm, tiền giảm và % giảm; cũng có thể bấm tiêu đề cột. Nhập từ khóa sẽ bỏ lựa chọn model cũ, vẫn giữ ngành/nhóm/hãng. Tìm kiếm chỉ trong ngành/nhóm đã quét; không tự quét tất cả ngành. Từ khóa quá rộng sẽ yêu cầu thêm tên model để tra phiên bản đầy đủ.
 
