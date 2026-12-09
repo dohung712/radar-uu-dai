@@ -1,0 +1,5 @@
+import fs from 'node:fs';
+import {source,SECTORS} from '../worker/core.mjs';
+const groups=new Map();let index=0;
+await Promise.all(Array.from({length:2},async()=>{while(index<SECTORS.length){const s=SECTORS[index++];let pages=0;for(;;){const d=await source('/Cate/GetproductCateV2',{pageIndex:pages,pageSize:500,provinceId:1020,urlCate:s.id,filters:[]});for(const p of d.products){const path=new URL(p.url,'https://www.thegioididong.com').pathname.split('/').filter(Boolean)[0];if(!path||!p.cateName)continue;const key=s.id+'|'+p.cateName;if(!groups.has(key))groups.set(key,{sector:s.id,name:p.cateName,paths:[]});const g=groups.get(key);if(!g.paths.includes(path))g.paths.push(path)}pages++;if(d.remainingQuantity<=0)break;if(pages>100)throw Error('Pagination limit')};console.log(s.name+': '+pages+' trang')}}));
+const list=[...groups.values()].sort((a,b)=>a.sector.localeCompare(b.sector)||a.name.localeCompare(b.name,'vi'));fs.writeFileSync('worker/scan-groups.mjs','export const SCAN_GROUPS = '+JSON.stringify(list,null,2)+';\n');console.log('Groups: '+list.length);

@@ -1,0 +1,68 @@
+import {SCAN_GROUPS} from './scan-groups.mjs';
+export const SECTORS = [
+  {id:'dtdd',name:'Điện thoại',icon:'▯'},
+  {id:'laptop',name:'Laptop',icon:'▱'},
+  {id:'may-tinh-bang',name:'Tablet',icon:'▣'},
+  {id:'dong-ho-thong-minh',name:'Smartwatch',icon:'◷'},
+  {id:'dong-ho',name:'Đồng hồ',icon:'◴'},
+  {id:'phu-kien',name:'Phụ kiện',icon:'⌁'},
+  {id:'pc-may-in',name:'PC · Màn hình · Máy in',icon:'▤'},
+  {id:'may-doc-sach',name:'Máy đọc sách',icon:'▥'},
+];
+export const BASE='https://api.thegioididong.com/gw/bus-tgdd-tmdt/api';
+export const TTL=120000;
+const memory=new Map();
+export function canonicalBrand(value){
+  const name=String(value||'').trim();
+  const aliases={'iphone (apple)':'Apple','ipad (apple)':'Apple','macbook':'Apple','hp':'HP','msi':'MSI','asus':'ASUS','oppo':'OPPO','vivo':'vivo'};
+  return aliases[name.toLocaleLowerCase('vi')]||name||'Chưa rõ hãng';
+}
+export async function source(path,body,fetcher=fetch){
+  const started=Date.now();let r;
+  for(let attempt=0;attempt<2;attempt++){
+    try{r=await fetcher(BASE+path,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'Mozilla/5.0 (compatible; RadarUuDai/1.0)',os:'WebTGDD',siteid:'1',platform:'1',provinceid:'1020',deviceid:'radar-public-web'},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});break}
+    catch(e){
+      const transient=e instanceof TypeError||['ECONNRESET','EPIPE','EAI_AGAIN','UND_ERR_SOCKET'].includes(e.cause?.code);
+      if(attempt||!transient||Date.now()-started>3000)throw e;
+      await new Promise(resolve=>setTimeout(resolve,400));
+    }
+  }
+  if(!r.ok)throw new Error('Nguồn trả HTTP '+r.status);
+  const j=await r.json();if(j.code!==0||!j.data)throw new Error(j.message||'Nguồn trả dữ liệu không hợp lệ');return j.data;
+}
+export function normalize(p,sector,now=Date.now()){
+  // Use the ordinary sale price. Never add conditional vouchers, gifts or trade-in values.
+  const valid=(p.productPrices||[]).filter(x=>x.scenario===0&&x.isCanBuy===true&&Number(x.price)>0&&Number(x.sysPrice)>Number(x.price)&&!x.isSpecialPolicy&&!x.backtoSchool&&!x.isDiscountExtra&&!x.applyHourRange&&!x.applyDate&&(!x.startDate||Date.parse(x.startDate+'+07:00')<=now)&&(!x.endDate||Date.parse(x.endDate+'+07:00')>=now));
+  const price=valid[0];if(!price||!p.productCode||!p.url||p.hiddenPrice)return null;
+  const link=new URL(p.url,'https://www.thegioididong.com/');if(link.origin!=='https://www.thegioididong.com')return null;
+  const sale=Number(price.price),original=Number(price.sysPrice),amount=original-sale;
+  return {code:String(p.productCode),name:p.name,sector,group:p.cateName||'Chưa phân nhóm',brand:canonicalBrand(p.brand?.brandName),sourceBrand:p.brand?.brandName||'',model:p.modelName?.trim()||p.productNameSKU?.trim()||p.name,modelId:String(p.productIdRef||p.id||''),price:sale,original,amount,percent:amount/original*100,url:link.href,image:p.avatar||'',rating:p.rate||0,reviews:p.totalRate||0,variant:p.variantName||'',endsAt:price.endDate||null,priceLabel:price.label||'',warning:price.warningText||''};
+}
+export function compare(a,b,metric='percent'){return b[metric]-a[metric]||b.amount-a.amount||a.price-b.price||a.code.localeCompare(b.code)}
+export function filterStores(d){
+  if(!Array.isArray(d.storeList))throw new Error('Nguồn thiếu danh sách tồn hàng');
+  return d.storeList.filter(s=>Number(s.provinceID??s.provinceId)===1020&&s.isStockAvailable===true).map(s=>({id:s.storeID,name:s.additionalInfoValue||'',address:s.webAddress||'',oldAddress:s.webAddressOld||'',ward:s.wardName||'',map:s.googleMapLink||''}));
+}
+export async function cached(key,fn,ctx){
+  const now=Date.now(),old=memory.get(key);if(old&&now-old.at<TTL)return old.value;
+  // Sites isolates may expose a Cache API whose default getter is denied. Keep caching optional and in memory.
+  const value=await fn();memory.set(key,{at:now,value});if(memory.size>5000)memory.delete(memory.keys().next().value);
+  return value;
+}
+export async function api(url,ctx){
+  if(url.pathname==='/api/config')return {sectors:SECTORS,scanGroups:SCAN_GROUPS,provinceId:1020,provinceName:'Đà Nẵng',refreshSeconds:0,cacheSeconds:120};
+  if(url.pathname==='/api/catalog'){
+    const sector=url.searchParams.get('sector'),page=Number(url.searchParams.get('page')||0);
+    if(!SECTORS.some(s=>s.id===sector)||!Number.isInteger(page)||page<0||page>100)throw new Error('Tham số danh mục không hợp lệ');
+    const group=url.searchParams.get('group')||'',requestedPath=url.searchParams.get('path')||'';
+    const entry=group?SCAN_GROUPS.find(g=>g.sector===sector&&g.name===group):null;
+    if(group&&!entry||requestedPath&&!entry?.paths.includes(requestedPath))throw new Error('Nhóm hàng hoặc danh mục con không hợp lệ');
+    const catalogPath=entry?(requestedPath||entry.paths[0]):sector;
+    return cached(JSON.stringify(['catalog',sector,group,catalogPath,page]),async()=>{let d=await source('/Cate/GetproductCateV2',{pageIndex:page,pageSize:500,provinceId:1020,urlCate:catalogPath,filters:[]});if(!Array.isArray(d.products)||!Number.isFinite(d.totalProduct)||!Number.isFinite(d.remainingQuantity))throw new Error('Nguồn thay đổi cấu trúc danh mục');return {sector,page,total:d.totalProduct,remaining:d.remainingQuantity,scanned:d.products.length,products:d.products.map(p=>{const n=normalize(p,sector);return n&&(!group||n.group===group)?{...n,catalogGroup:group,catalogPath:group?catalogPath:''}:null}).filter(Boolean),checkedAt:new Date().toISOString()}},ctx);
+  }
+  if(url.pathname==='/api/stock'){
+    const code=url.searchParams.get('code');if(!/^\d{6,30}$/.test(code||''))throw new Error('Mã sản phẩm không hợp lệ');
+    return cached('stock:'+code,async()=>{const d=await source('/Store/GetStoreByDeliveryPolicy',{productCode:code,provinceId:1020,wardId:0,haveStock:true,haveStore:true,siteId:1});return {code,stores:filterStores(d),checkedAt:new Date().toISOString()}},ctx);
+  }
+  throw new Error('Không tìm thấy API');
+}

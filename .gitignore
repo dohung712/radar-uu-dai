@@ -1,0 +1,15 @@
+dist/
+node_modules/
+runtime/
+logs/
+.openai/
+assets/
+*.zip
+*.tar.gz
+.env
+.env.*
+!.env.example
+*.log
+*.pid
+.DS_Store
+Thumbs.db

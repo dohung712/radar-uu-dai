@@ -1,0 +1,25 @@
+{
+  "name": "radar-uu-dai-da-nang",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test": "node scripts/test-all.mjs",
+    "test:content": "node --experimental-vm-modules scripts/test-content.mjs",
+    "test:runtime": "node scripts/test-runtime-cache.mjs",
+    "test:recovery": "node --experimental-vm-modules scripts/test-recovery.mjs",
+    "test:live": "node --experimental-vm-modules scripts/test.mjs",
+    "validate": "node scripts/validate-artifact.mjs",
+    "test:poster": "node scripts/test-list-poster.mjs",
+    "test:images": "node scripts/test-images-manual.mjs",
+    "test:groups": "node scripts/test-group-scan.mjs",
+    "start": "node scripts/start.mjs",
+    "stop": "node scripts/stop.mjs"
+  },
+  "version": "1.0.0",
+  "description": "Radar ưu đãi Đà Nẵng: quét theo nhóm, xác minh tồn, xuất CSV và ảnh truyền thông.",
+  "engines": {
+    "node": ">=24"
+  }
+}

@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+fs.mkdirSync('dist/server',{recursive:true});
+const core=fs.readFileSync('worker/scan-groups.mjs','utf8').replaceAll('export ','')+'\n'+fs.readFileSync('worker/core.mjs','utf8').replace("import {SCAN_GROUPS} from './scan-groups.mjs';",'').replaceAll('export ','')+'\n'+fs.readFileSync('worker/product-image.mjs','utf8').replaceAll('export ','');
+const filters=fs.readFileSync('worker/filters.mjs','utf8').replaceAll('export ','');
+const content=fs.readFileSync('worker/content.mjs','utf8').replaceAll('export ','');
+const composer=fs.readFileSync('worker/composer.mjs','utf8')+'\n'+fs.readFileSync('worker/poster.mjs','utf8');
+const client=fs.readFileSync('worker/client.mjs','utf8').replace('/* FILTER_FUNCTIONS */',filters).replace('/* CONTENT_FUNCTIONS */',content).replace('/* COMPOSER_SCRIPT */',composer);
+const html=fs.readFileSync('worker/ui.html','utf8').replace('/* CLIENT_SCRIPT */',client);
+const zipPath='assets/radar-windows.zip';
+const zip=fs.existsSync(zipPath)?fs.readFileSync(zipPath).toString('base64'):'';
+fs.writeFileSync('dist/server/index.js',core+'\nconst HTML='+JSON.stringify(html)+';\nconst WINDOWS_ZIP='+JSON.stringify(zip)+';\nexport default {async fetch(request,env,ctx){const url=new URL(request.url);if(request.method!=="GET")return new Response("Method not allowed",{status:405});if(url.pathname==="/download/radar-windows.zip"){if(!WINDOWS_ZIP)return new Response("Use the downloaded local package",{status:404});const bytes=Uint8Array.from(atob(WINDOWS_ZIP),c=>c.charCodeAt(0));return new Response(bytes,{headers:{"Content-Type":"application/zip","Content-Disposition":"attachment; filename=Radar-uu-dai-Da-Nang.zip","Cache-Control":"no-store"}})}if(url.pathname==="/product-image")return productImage(url);if(url.pathname.startsWith("/api/")){try{return Response.json(await api(url,ctx),{headers:{"Cache-Control":"no-store"}})}catch(e){return Response.json({error:e.message},{status:502,headers:{"Cache-Control":"no-store"}})}}if(url.pathname!=="/")return new Response("Not found",{status:404});return new Response(HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-cache","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}})}};');
+console.log('Radar built - standalone, no account required');
