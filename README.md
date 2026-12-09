@@ -1,5 +1,7 @@
 # Radar ưu đãi Đà Nẵng
 
+**Lưu và chia sẻ ảnh trên điện thoại:** sau khi tạo ảnh, bấm **Lưu ảnh** để hiện ảnh PNG có thể nhấn giữ và lưu. Bấm **Chia sẻ Zalo / Facebook** để mở bảng chia sẻ của máy rồi chọn ứng dụng hoặc Lưu hình ảnh; người dùng tự hoàn tất gửi/đăng. Chỉ chia sẻ tệp PNG của trang ảnh hiện tại, không tự đăng bài và không chỉ gửi link website. Ứng dụng nhận tùy thiết bị, ứng dụng đã cài và hỗ trợ chia sẻ tệp của trình duyệt. Nếu không hỗ trợ hoặc bị chặn, tool mở ảnh và hướng dẫn lưu rồi đính kèm thủ công. Nên mở link bằng Safari/Chrome khi trình duyệt trong ứng dụng không hỗ trợ. Ảnh được chuẩn bị trước thao tác bấm; ảnh quá hạn, đổi sản phẩm/bố cục/trang/cửa hàng sẽ vô hiệu hóa lưu/chia sẻ đến khi cập nhật lại.
+
 **Cập nhật 1.0.3:** giữ cả sản phẩm có và không giảm giá khi đọc danh mục. Mặc định hiển thị tất cả; chọn “Lọc giảm giá” để chỉ xem có giảm hoặc không ghi nhận giảm. Tìm cả tên đầy đủ có từ ngành hàng như “Điện thoại iPhone 18 Pro Max 256GB”. Danh sách model, tra phiên bản, xuất CSV, nội dung và ảnh đều hỗ trợ sản phẩm không giảm. Khi chưa có giá gốc từ nguồn, hiển thị rõ chưa đối chiếu; không tự tạo giá gốc hoặc mức giảm. Vẫn chỉ xếp kết quả đã xác nhận còn hàng tại Đà Nẵng, trong phạm vi danh mục nguồn đã đọc.
 
 **Dùng trực tiếp trên web:** [Mở Radar ưu đãi](https://radar-uu-dai-tgdd-091226.topzone-8858.chatgpt.site). Link công khai, không cần tải hay cài phần mềm. Kho mã nguồn GitHub cũng đã công khai.

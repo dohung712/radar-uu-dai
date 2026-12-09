@@ -5,7 +5,7 @@ import {rankingTasks} from '../worker/filters.mjs';
 const elements=new Map(),drawn=[];
 const gradient=()=>({addColorStop(){}});
 const ctx={createLinearGradient:gradient,createRadialGradient:gradient,save(){},restore(){},arc(){},stroke(){},moveTo(){},lineTo(){},clearRect(){},beginPath(){},roundRect(){},fill(){},drawImage(){},fillRect(){},fillText(t){drawn.push(t)},measureText:t=>({width:String(t).length*13})};
-const element=id=>{if(!elements.has(id))elements.set(id,{value:'',checked:false,innerHTML:'',textContent:'',disabled:false,style:{},classList:{toggle(){}},insertAdjacentHTML(){},addEventListener(){},getContext:()=>ctx});return elements.get(id)};
+const element=id=>{if(!elements.has(id))elements.set(id,{value:'',checked:false,innerHTML:'',textContent:'',disabled:false,style:{},classList:{toggle(){}},insertAdjacentHTML(){},addEventListener(){},toBlob:cb=>cb(new Blob(["test-png"],{type:"image/png"})),getContext:()=>ctx});return elements.get(id)};
 element('view').value='all';element('result-limit').value='20';element('content-type').value='post';element('content-layout').value='combined';
 const context=vm.createContext({document:{getElementById:element,querySelectorAll:()=>[]},console,Intl,Date,Map,Set,setTimeout,clearTimeout,AbortSignal,Blob,URL});
 const script=clientSource();vm.runInContext(script.slice(0,script.lastIndexOf('try{\n  const config=')),context);

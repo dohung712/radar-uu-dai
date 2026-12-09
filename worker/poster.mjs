@@ -1,9 +1,52 @@
 let posterPage=0,posterRevision=-1,posterExpiresAt=0,posterProducts=[],posterShop=null,posterLoading=false;
 const posterImages=new Map(),posterImageCache=new Map();
+let posterExport=null,posterExportJob=0,posterSharing=false;
+function posterExportKey(){return JSON.stringify([posterRevision,posterPage,$('poster-layout').value,posterExpiresAt])}
+function posterExportCurrent(){return !!posterExport&&posterValid()&&posterExport.key===posterExportKey()}
+function discardPosterExport(){
+  posterExportJob++;if(posterExport?.url)URL.revokeObjectURL(posterExport.url);posterExport=null;
+  $('poster-save-panel').hidden=true;$('poster-save-image').removeAttribute?.('src');
+}
+function canSharePosterFile(){try{return posterExportCurrent()&&!!posterExport.file&&typeof navigator!=='undefined'&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[posterExport.file]})}catch{return false}}
+function preparePosterExport(){
+  discardPosterExport();const key=posterExportKey(),job=posterExportJob,canvas=$('poster-canvas');
+  $('poster-share-feedback').textContent='Đang chuẩn bị ảnh PNG để lưu và chia sẻ…';renderPosterControls();
+  if(typeof canvas.toBlob!=='function'){$('poster-share-feedback').textContent='Trình duyệt chưa xuất được PNG. Hãy thử mở bằng Safari hoặc Chrome mới hơn.';return}
+  try{canvas.toBlob(blob=>{
+    if(job!==posterExportJob||key!==posterExportKey()||!posterValid())return;
+    if(!blob){$('poster-share-feedback').textContent='Chưa xuất được ảnh PNG. Bấm cập nhật ảnh để thử lại.';renderPosterControls();return}
+    try{const name='topzone-signature-'+($('poster-layout').value||'collection')+'-'+new Date().toISOString().slice(0,10)+'-'+(posterPage+1)+'.png';
+      const file=typeof File==='function'?new File([blob],name,{type:'image/png'}):null;
+      posterExport={key,blob,file,name,url:URL.createObjectURL(blob)};
+      $('poster-share-feedback').textContent=canSharePosterFile()?'Ảnh sẵn sàng. Bấm Chia sẻ để chọn Zalo, Facebook hoặc Lưu hình ảnh trong bảng chia sẻ của máy.':'Ảnh sẵn sàng. Bấm Lưu ảnh để mở ảnh và nhấn giữ để lưu; trình duyệt này chưa hỗ trợ chia sẻ tệp trực tiếp.';
+    }catch{$('poster-share-feedback').textContent='Chưa chuẩn bị được tệp ảnh. Bấm cập nhật ảnh để thử lại.'}
+    renderPosterControls();
+  },'image/png')}catch{$('poster-share-feedback').textContent='Không xuất được ảnh. Bấm cập nhật ảnh để thử lại.';renderPosterControls()}
+}
+function showPosterSave(message){
+  if(!posterExportCurrent())return;
+  $('poster-save-image').src=posterExport.url;$('poster-save-panel').hidden=false;$('poster-canvas').hidden=true;
+  $('poster-share-feedback').textContent=message||'Nhấn giữ ảnh bên dưới rồi chọn Lưu vào Ảnh / Tải hình ảnh. Trên iPhone cũng có thể bấm Chia sẻ và chọn Lưu hình ảnh.';
+  $('poster-save-panel').scrollIntoView?.({block:'nearest',behavior:'smooth'});
+}
+async function sharePoster(){
+  if(!posterExportCurrent()||posterSharing)return;
+  if(!canSharePosterFile()){showPosterSave('Trình duyệt này chưa chia sẻ tệp ảnh trực tiếp. Nhấn giữ ảnh bên dưới để lưu, rồi đính kèm trong Zalo/Facebook. Nếu mở link trong ứng dụng, hãy thử mở bằng Safari hoặc Chrome.');return}
+  const outgoing=posterExport;posterSharing=true;renderPosterControls();
+  try{
+    // The PNG/File is prepared before the click, so the share call retains user activation on iPhone.
+    await navigator.share({files:[outgoing.file],title:'Ảnh truyền thông cửa hàng'});
+    if(posterExport===outgoing&&posterExportCurrent())$('poster-share-feedback').textContent='Đã chuyển ảnh cho bảng chia sẻ của máy. Hoàn tất gửi hoặc đăng trong ứng dụng Anh/chị chọn.';
+  }catch(e){
+    if(posterExport===outgoing&&posterExportCurrent()){if(e?.name==='AbortError')$('poster-share-feedback').textContent='Đã hủy chia sẻ. Ảnh vẫn sẵn sàng để lưu hoặc chia sẻ lại.';
+    else showPosterSave('Máy chưa mở được bảng chia sẻ ảnh. Nhấn giữ ảnh bên dưới để lưu, rồi đính kèm vào Zalo/Facebook. Có thể thử lại bằng Safari hoặc Chrome.')}
+  }finally{posterSharing=false;renderPosterControls()}
+}
 function posterValid(){return posterProducts.length&&posterRevision===selectedRevision&&Date.now()<posterExpiresAt&&!composerBusy&&!posterLoading}
 function renderPosterControls(){
+  if(posterExport&&!posterExportCurrent())discardPosterExport();
   $('open-poster').disabled=!selectedProducts.size||composerBusy||posterLoading;
-  $('download-poster').disabled=!posterValid();
+  for(const id of ['download-poster','save-poster','share-poster'])$(id).disabled=!posterExportCurrent()||posterSharing;
   $('poster-prev').disabled=!posterValid()||posterPage===0;
   $('poster-next').disabled=!posterValid()||posterPage>=Math.ceil(posterProducts.length/posterPerPage())-1;
   $('refresh-poster').disabled=!selectedProducts.size||composerBusy||posterLoading;
@@ -93,6 +136,7 @@ function drawPoster(){
   else batch.forEach((p,i)=>posterSmall(c,p,48+(i%2)*504,266+Math.floor(i/2)*454));
   posterFooter(c,posterProducts,posterPage,pages);
   $('poster-counter').textContent='Ảnh '+(posterPage+1)+' / '+pages+' · '+batch.length+' sản phẩm trên ảnh · '+posterProducts.length+' sản phẩm đủ dữ liệu';
+  preparePosterExport();
 }
 function loadPosterImage(p){
   if(!p.image)return Promise.resolve(null);if(posterImageCache.has(p.image))return Promise.resolve(posterImageCache.get(p.image));
@@ -122,9 +166,11 @@ $('poster-dialog').onclick=e=>{if(e.target===$('poster-dialog'))$('poster-dialog
 $('poster-prev').onclick=()=>{if(posterPage>0)posterPage--;drawPoster()};
 $('poster-next').onclick=()=>{if(posterPage<Math.ceil(posterProducts.length/posterPerPage())-1)posterPage++;drawPoster()};
 $('download-poster').onclick=()=>{
-  renderPosterControls();if(!posterValid())return;
-  const revision=posterRevision,page=posterPage,layout=$('poster-layout').value;
-  $('poster-canvas').toBlob(blob=>{if(!blob||!posterValid()||revision!==posterRevision||page!==posterPage||layout!==$('poster-layout').value)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='topzone-signature-'+($('poster-layout').value||'collection')+'-'+new Date().toISOString().slice(0,10)+'-'+(page+1)+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)},'image/png');
+  renderPosterControls();if(!posterExportCurrent())return;
+  const a=document.createElement('a');a.href=posterExport.url;a.download=posterExport.name;document.body.appendChild(a);a.click();a.remove();
 };
+$('save-poster').onclick=()=>showPosterSave();
+$('share-poster').onclick=sharePoster;
+$('close-save-panel').onclick=()=>{$('poster-save-panel').hidden=true;$('poster-canvas').hidden=!posterValid()};
 
 $('poster-layout').onchange=()=>{posterPage=0;drawPoster()};
