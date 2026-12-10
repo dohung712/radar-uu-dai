@@ -10,7 +10,7 @@ Bản hosted có `worker/access.mjs`, `worker/access-ui.html`, `drizzle/0000_acc
 
 **Cập nhật 1.0.3:** giữ cả sản phẩm có và không giảm giá khi đọc danh mục. Mặc định hiển thị tất cả; chọn “Lọc giảm giá” để chỉ xem có giảm hoặc không ghi nhận giảm. Tìm cả tên đầy đủ có từ ngành hàng như “Điện thoại iPhone 18 Pro Max 256GB”. Danh sách model, tra phiên bản, xuất CSV, nội dung và ảnh đều hỗ trợ sản phẩm không giảm. Khi chưa có giá gốc từ nguồn, hiển thị rõ chưa đối chiếu; không tự tạo giá gốc hoặc mức giảm. Vẫn chỉ xếp kết quả đã xác nhận còn hàng tại Đà Nẵng, trong phạm vi danh mục nguồn đã đọc.
 
-**Dùng trực tiếp trên web:** [Mở Radar ưu đãi](https://radar-uu-dai-tgdd-091226.topzone-8858.chatgpt.site). Cần tài khoản email được quản trị cấp quyền; không cần tải hay cài phần mềm. Kho mã nguồn GitHub là bản chia sẻ độc lập với quyền truy cập bản web.
+**Dùng trực tiếp trên web:** [Mở Radar ưu đãi](https://tangthunhap.topzone-8858.chatgpt.site). Cần tài khoản email được quản trị cấp quyền; không cần tải hay cài phần mềm. Kho mã nguồn GitHub là bản chia sẻ độc lập với quyền truy cập bản web.
 
 **Bản Windows dùng ngay:** tải file ZIP trong [Releases](https://github.com/dohung712/radar-uu-dai/releases/latest), giải nén toàn bộ rồi mở `Mo-cong-cu.cmd`. Bản này kèm Node.js, không cần cài thêm. Có thể tải và gửi file ZIP cho người khác.
 
