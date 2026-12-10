@@ -14,12 +14,12 @@ element('view').value='all';element('result-limit').value='20';
 const requests=[],timers=[];const stamp=new Date().toISOString();
 const ctx=vm.createContext({document:{getElementById:element,querySelectorAll:()=>[]},console,Intl,Date,Map,Set,URL,Blob,AbortSignal,setTimeout:(fn,ms)=>{timers.push(ms);return 1},clearTimeout(){},fetch:async url=>{requests.push(url);return {ok:true,json:async()=>({sectors:[{id:'dtdd',name:'Điện thoại'}]})}}});
 await vm.runInContext('(async()=>{'+clientSource()+'})()',ctx);assert.deepEqual(requests,['/api/config']);assert(!timers.includes(300000));assert(element('status').textContent.includes('Sẵn sàng'));assert(!element('cards').innerHTML.includes('Đang tìm'));
-// A manual scan of one sector reads its catalogue, then only checks the selected leaders.
+// A manual scan of one selected group reads its catalogue, then only checks the selected leaders.
 requests.length=0;timers.length=0;
 vm.runInContext(clientSource().slice(0,clientSource().lastIndexOf('try{\n  const config=')),ctx);
 ctx.fixture=Array.from({length:30},(_,i)=>({code:String(100001+i),name:'Sản phẩm '+i,sector:'dtdd',group:'Điện thoại',brand:'Samsung',model:'M'+i,price:8000000,original:10000000,amount:2000000,percent:20,priceCheckedAt:stamp}));
 ctx.fetch=async url=>{requests.push(url);return {ok:true,json:async()=>url.includes('/api/catalog')?{products:ctx.fixture,checkedAt:stamp,scanned:30,total:30,remaining:0}:{code:url.split('=')[1],stores:[{address:'Đà Nẵng'}],checkedAt:stamp}}};
-vm.runInContext('sectors=[{id:"dtdd",name:"Điện thoại"},{id:"laptop",name:"Laptop"}];sector="dtdd"',ctx);
+vm.runInContext('sectors=[{id:"dtdd",name:"Điện thoại"},{id:"laptop",name:"Laptop"}];sector="dtdd";scanGroups=[{sector:"dtdd",name:"Điện thoại",paths:["dtdd"]}];$("group").value="Điện thoại"',ctx);
 await vm.runInContext('scan()',ctx);
 assert.equal(requests.filter(x=>x.includes('/api/catalog')).length,1);assert.equal(requests.filter(x=>x.includes('/api/stock')).length,0);
 await vm.runInContext('verifyScoped()',ctx);assert.equal(requests.filter(x=>x.includes('/api/stock')).length,20);assert(!timers.includes(300000));

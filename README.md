@@ -114,3 +114,7 @@ Chỉ chứa mã nguồn, kiểm thử và hướng dẫn. Không chứa tài kh
 - Tồn Đà Nẵng đối chiếu bằng siteId=2; dữ liệu giá, chi tiết, cache và lịch sử tách khỏi TGDD (siteId=1). Migration 0002_dmx_prices.sql thêm bảng mới, giữ nguyên lịch sử TGDD. Đổi nguồn xóa kết quả/lựa chọn/bản nháp đang xem; cài đặt cửa hàng giữ nguyên.
 - Giữ cách tính giá bán thông thường, không cộng voucher/quà/thu cũ hay lấy kịch bản ưu đãi theo giờ có điều kiện làm giá thường. Có thể tìm model không giảm giá; có nhóm (ví dụ tivi) có giá khuyến mãi theo kịch bản riêng nên bảng giá thường có thể không ghi nhận giảm.
 - Top50/100, dò thêm, so sánh theo ngày, CSV, nội dung và PNG dùng nguồn đang chọn. CSV/nội dung/ảnh ghi rõ nguồn giá; địa chỉ mặc định của cửa hàng vẫn giữ nguyên. Giá DMX là giá tham khảo nguồn, cần xác nhận giá áp dụng tại cửa hàng trước khi tư vấn/chốt đơn.
+
+## Quét nhanh theo nhóm (mặc định bắt buộc)
+
+Chọn **Nguồn giá → Ngành hàng → Nhóm hàng cần quét → Quét: [tên nhóm]**. Ô nhóm được đánh dấu và có nút quét ngay bên dưới; nút ở đầu trang dẫn đến ô chọn nhóm. Chưa chọn nhóm thì hai nút Quét đều khóa và thao tác quét không gọi danh mục nào. Không tự chuyển sang quét toàn ngành/tất cả khi nhóm trống hoặc không có đường dẫn hỗ trợ. Danh sách ngành vẫn dùng để thu hẹp lựa chọn nhóm; áp dụng cho TGDD và DMX. Khi đang quét, giữ nguyên nhóm và ngành cho đến khi hoàn tất.
