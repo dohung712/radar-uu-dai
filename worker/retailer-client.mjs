@@ -4,6 +4,7 @@ function renderRetailerNavigation(){
   $('sector-filter').innerHTML='<option value="all">Chọn ngành cần quét</option>'+sectors.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('');$('sector-filter').value=sector;
   const home=activeRetailer==='dmx'?'https://www.dienmayxanh.com/':'https://www.thegioididong.com/';
   $('source-description').textContent='Dữ liệu từ '+retailerTitle();$('source-link').href=home;$('source-compare').href=home;$('source-compare').textContent='Đối chiếu giá cuối cùng tại '+retailerTitle();
+  $('delivery-policy').textContent=activeRetailer==='dmx'?'Có hàng Đà Nẵng: có tại cửa hàng hoặc nguồn xác nhận giao tới 351 Nguyễn Hữu Thọ, phường Hòa Cường trong dưới 48 giờ. Tính theo cuối khung giờ giao; đúng 48 giờ chưa đạt.':'Thế Giới Di Động: giữ tiêu chí có cửa hàng xác nhận còn hàng tại Đà Nẵng.';
   $('source-scope').textContent='Phạm vi: '+sectors.length+' danh mục hàng mới của '+retailerTitle()+'. Chỉ quét nguồn/ngành/nhóm đang chọn khi bấm Quét. Giá gốc, giá bán thông thường và tồn hàng tại Đà Nẵng được đối chiếu riêng. Không cộng quà tặng, voucher, giá theo giờ hoặc ưu đãi có điều kiện. Lịch sử theo từng nguồn, không trộn giá giữa hai chuỗi.';
 }
 async function changeRetailer(next,{force=false}={}){

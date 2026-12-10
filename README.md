@@ -126,3 +126,9 @@ Quản trị mở /admin, nhập email và bấm **Cấp quyền tài khoản**.
 ## Lọc nhanh ưu đãi và phân khúc giá
 
 Sau khi quét ngành, dùng các nút **% giảm từ 10/20/30/50%**, **tiền giảm từ 500 nghìn/1/2/5/10 triệu** và **giá bán dưới 1 triệu, 1–3, 3–5, 5–10, 10–20, 20–30 hoặc từ 30 triệu**. Mỗi hàng chọn một mức, các hàng và bộ lọc ngành/nhóm/hãng/model kết hợp theo điều kiện AND. Khoảng giá gồm cận dưới, không gồm cận trên. Lọc toàn bộ danh mục đã tải, không chỉ 20 dòng; không đọc lại danh mục khi chọn mức. Bấm **Bỏ lọc nhanh** để giữ ngành/nhóm/hãng và xóa ba điều kiện nhanh. CSV ghi các điều kiện đã dùng. Bộ lọc nhanh áp dụng bảng ưu đãi hiện tại; bảng biến động theo ngày vẫn dùng ngành/nhóm/hãng như mô tả tại đó.
+
+## Điện Máy Xanh: có hàng theo lịch giao dưới 48 giờ
+
+DMX được tính có hàng tại Đà Nẵng khi có cửa hàng xác nhận tồn, hoặc API logistics xác nhận cuối khung giao đến **351 Nguyễn Hữu Thọ, phường Hòa Cường, Đà Nẵng** trong **dưới 48 giờ** kể từ lúc kiểm tra. Mốc đúng 48 giờ không đạt. Dùng timestamp có múi giờ từ deliverySchedule, không suy đoán từ chữ “ngày mai” hoặc từ việc có giá bán. Khi không có cửa hàng, kiểm tra lịch giao một sản phẩm với giá bán thông thường; tái dùng metadata danh mục trong 2 phút để giảm yêu cầu.
+
+Hàng giao nhanh có nhãn **Giao Đà Nẵng <48h**, không tạo cửa hàng giả và không được tính thành số cửa hàng. Bấm trạng thái để xem điểm nhận, khung giao và giờ kiểm tra; nội dung/ảnh/CSV ghi nhận hình thức này. Giá hàng hóa không tự cộng phí vận chuyển. Các lịch/chi phí là dự kiến của nguồn, cần xác nhận khi đặt đơn. Khi thiếu lịch rõ ràng, lỗi nguồn hoặc giao từ 48 giờ trở lên, không đưa vào diện có hàng theo giao nhanh. TGDD vẫn dùng tồn cửa hàng.

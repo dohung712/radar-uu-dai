@@ -1,4 +1,6 @@
 export function textKey(value){return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLocaleLowerCase('vi').trim()}
+export function hasAvailability(stock,now=Date.now()){if(stock?.stores?.length)return true;const d=stock?.delivery,at=Date.parse(d?.latestAt);return stock?.retailer==='dmx'&&d?.eligible===true&&d.provinceId===1020&&Number.isFinite(at)&&at>=now&&at-now<48*3600000}
+export function availabilityText(stock){return stock?.stores?.length?stock.stores.length+' cửa hàng':hasAvailability(stock)?'Giao Đà Nẵng <48h':'Chưa xác nhận có hàng'}
 export function searchTokens(value){return textKey(value).replace(/\bultral\b/g,'ultra').replace(/(\d)\s*(gb|tb)\b/g,'$1$2').replace(/(\d)gb\b/g,'$1').replace(/[^a-z0-9+]+/g,' ').trim().split(/\s+/).filter(Boolean)}
 export function matchesSearch(product,query){const words=searchTokens([product.name,product.group,product.brand,product.model,product.variant,product.code].join(' '));return searchTokens(query).every(q=>words.some(w=>w.includes(q)))}
 export function familyQuery(query){return searchTokens(textKey(query).replace(/\b\d+\s*(?:gb)?\s*\/\s*\d+\s*(?:gb|tb)?\b/g,' ').replace(/\b\d+\s*(?:gb|tb)\b/g,' ')).join(' ')}

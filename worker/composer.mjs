@@ -45,8 +45,8 @@ async function refreshContentProducts(requested){
     }catch(e){for(const p of ps)problems.set(p.code,'Chưa xác minh lại được giá: '+e.message);return}
     await pool(ps,3,async old=>{
       const p=found.get(old.code);if(!p){problems.set(old.code,'Không còn xuất hiện trong danh mục trả về; chưa đưa vào bản viết.');return}
-      try{const st=await check(p);if(!st.stores.length){problems.set(p.code,'Chưa xác nhận được cửa hàng còn hàng tại Đà Nẵng; chưa đưa vào bản viết.');return}
-        contentFacts(p);ready.push({...p,stores:st.stores,stockCheckedAt:st.checkedAt});
+      try{const st=await check(p);if(!hasAvailability(st)){problems.set(p.code,'Chưa xác nhận được hàng tại cửa hàng hoặc giao Điện Máy Xanh dưới 48 giờ tại Đà Nẵng; chưa đưa vào bản viết.');return}
+        contentFacts(p);ready.push({...p,stores:st.stores,delivery:st.delivery,retailer:st.retailer||p.retailer,stockCheckedAt:st.checkedAt});
       }catch(e){problems.set(p.code,'Chưa xác minh lại được tồn hàng: '+e.message)}
     });
   });
@@ -64,6 +64,7 @@ async function createContent(){
     for(const p of ready)selectedProducts.set(p.code,p);
     validatedProducts=ready;draftRevision=revision;
     draftExpiresAt=Math.min(...ready.flatMap(p=>[Date.parse(p.priceCheckedAt),Date.parse(p.stockCheckedAt)]))+300000;
+    draftExpiresAt=Math.min(draftExpiresAt,...ready.filter(p=>!p.stores.length&&p.delivery?.eligible).map(p=>Date.parse(p.delivery.latestAt)));
     buildDraft();
     $('content-feedback').textContent='Đã tạo nội dung cho '+ready.length+'/'+requested.length+' sản phẩm.'+(problems.size?' '+problems.size+' sản phẩm chưa đủ dữ liệu được loại khỏi bản viết.':'')+' Giá và mức giảm lấy từ lần kiểm tra ghi trong nội dung.';
   }catch(e){draftRevision=-1;$('content-feedback').textContent='Chưa tạo được nội dung: '+e.message}
@@ -73,7 +74,7 @@ function openComposer(){if(!selectedProducts.size)return;$('content-dialog').sho
 function selectProduct(code,checked){
   if(checked){if(selectedProducts.size>=MAX_SELECTED_PRODUCTS&&!selectedProducts.has(code)){render();$('selection-feedback').textContent='Mỗi lần tạo tối đa 30 sản phẩm. Bỏ bớt lựa chọn trước khi thêm.';return}
     const p=historyProducts.get(code)||filtered().find(p=>p.code===code)||displayedProducts.get(code),st=stocks.get(code)||displayedStocks.get(code);
-    if(!p||(!historyProducts.has(code)&&!filterProducts([p],scope()).length)||!st?.stores?.length){render();return}selectedProducts.set(code,{...p});
+    if(!p||(!historyProducts.has(code)&&!filterProducts([p],scope()).length)||!hasAvailability(st)){render();return}selectedProducts.set(code,{...p});
   }else{selectedProducts.delete(code);selectionProblems.delete(code)}
   $('selection-feedback').textContent='';selectionChanged();render();
 }

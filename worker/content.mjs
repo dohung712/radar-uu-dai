@@ -31,6 +31,7 @@ export function generateContent(products,options={}){
     const sale=contentMoney(p.price),old=contentMoney(p.original),off=contentMoney(p.amount),percent=contentPercent(p.percent);
     let lines=type==='consult'?[p.name,'• Giá bán đang ghi nhận: '+sale+'.','• Giá tham chiếu: '+old+'.','• Tiết kiệm '+off+' ('+percent+').']:type==='intro'?[p.name+' đang có giá '+sale+', so với giá tham chiếu '+old+'.','Mức giảm '+off+', tương đương '+percent+'.']:[p.name,'Giá bán: '+sale,'Giá tham chiếu: '+old,'Giảm '+off+' ('+percent+')'];
     if(!p.hasDiscount)lines=[p.name,'Giá bán: '+sale,...(p.original!==null?['Giá tham chiếu: '+old]:[]),discountText(p)];
+    if(p.retailer==='dmx'&&p.delivery?.eligible&&!(p.stores?.length)){lines.push('Có hàng tại Đà Nẵng theo tiêu chí giao dưới 48 giờ.');lines.push('Giao dự kiến '+cleanText(p.delivery.window)+' · trước '+contentTime(p.delivery.latestAt)+'. Điểm nhận đối chiếu: '+cleanText(p.delivery.address)+'.');if(p.delivery.fee>0)lines.push('Phí giao theo nguồn: '+contentMoney(p.delivery.fee)+'.');lines.push('Lịch giao dự kiến có thể thay đổi; liên hệ xác nhận trước khi đặt hàng.')}
     if(p.warning)lines.push('Điều kiện theo nguồn: '+cleanText(p.warning));
     if(ownShopStock(p.stores,shop)&&p.stockCheckedAt)lines.push('Đã xác nhận còn hàng tại địa chỉ cửa hàng bên dưới lúc '+contentTime(p.stockCheckedAt)+'.');
     if(includeLinks&&/^https:\/\/www\.(?:thegioididong|dienmayxanh)\.com\//.test(p.url||''))lines.push('Xem sản phẩm: '+p.url);
