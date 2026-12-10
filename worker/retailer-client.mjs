@@ -15,7 +15,7 @@ async function changeRetailer(next,{force=false}={}){
   posterImages.clear();$('poster-canvas').hidden=true;$('poster-dialog').close?.();$('content-dialog').close?.();$('stores').close?.();
   for(const d of ['up','down']){$('history-'+d).innerHTML='';$('history-more-'+d).disabled=true;$('history-count-'+d).textContent=''}
   $('history-status').textContent='Đã đổi nguồn. Quét giá mới rồi chọn ngày để so sánh trong cùng nguồn.';
-  for(const id of ['group','brand','model']){$(id).innerHTML='<option value="">Tất cả</option>';$(id).value=''}$('search').value='';
+  for(const id of ['group','brand','model']){$(id).innerHTML='<option value="">Tất cả</option>';$(id).value=''}$('search').value='';clearQuickFilters();
   $('cards').innerHTML='<div class="empty">Đang tải danh mục nguồn mới…</div>';
   renderRetailerNavigation();
   try{

@@ -122,3 +122,7 @@ Chọn **Nguồn giá → Ngành hàng cần quét → Quét: [tên ngành]**. M
 ## Tài khoản mới và mật khẩu mặc định
 
 Quản trị mở /admin, nhập email và bấm **Cấp quyền tài khoản**. Email mới được đăng nhập ngay bằng mật khẩu **123456**, quyền viewer; mật khẩu được lưu dạng hash với salt riêng. Email đang chờ kích hoạt hoặc đã thu hồi có nút **Cấp quyền · mật khẩu 123456**. Email đã active được giữ mật khẩu khi cấp lại qua biểu mẫu, không bị đặt lại ngoài ý muốn. Người dùng mở **Tài khoản → Đổi mật khẩu**, xác nhận mật khẩu hiện tại và tự chọn mật khẩu mới không trống, tối đa 128 ký tự, không yêu cầu độ dài 12 hoặc quy tắc chữ/số/ký hiệu. Đổi mật khẩu đăng xuất phiên cũ. Quên mật khẩu: quản trị tạo liên kết đặt lại riêng, có hạn 24 giờ. Tool không gửi email tự động.
+
+## Lọc nhanh ưu đãi và phân khúc giá
+
+Sau khi quét ngành, dùng các nút **% giảm từ 10/20/30/50%**, **tiền giảm từ 500 nghìn/1/2/5/10 triệu** và **giá bán dưới 1 triệu, 1–3, 3–5, 5–10, 10–20, 20–30 hoặc từ 30 triệu**. Mỗi hàng chọn một mức, các hàng và bộ lọc ngành/nhóm/hãng/model kết hợp theo điều kiện AND. Khoảng giá gồm cận dưới, không gồm cận trên. Lọc toàn bộ danh mục đã tải, không chỉ 20 dòng; không đọc lại danh mục khi chọn mức. Bấm **Bỏ lọc nhanh** để giữ ngành/nhóm/hãng và xóa ba điều kiện nhanh. CSV ghi các điều kiện đã dùng. Bộ lọc nhanh áp dụng bảng ưu đãi hiện tại; bảng biến động theo ngày vẫn dùng ngành/nhóm/hãng như mô tả tại đó.
