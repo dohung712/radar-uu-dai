@@ -12,7 +12,8 @@ let lastCardsScope='',lastCardsHtml='',scanTargetCount=0;
 const displayedProducts=new Map(),displayedStocks=new Map();
 const resolvedFamilies=new Map();
 const compare=(a,b,m=metric)=>compareProducts(a,b,m);
-function displayLimit(){return $('result-limit').value==='10'?10:20}
+const MAX_SELECTED_PRODUCTS=30;
+function displayLimit(){const n=Number($('result-limit').value);return [10,20,30].includes(n)?n:20}
 function scope(){return {sector,group:$('group').value,brand:$('brand').value,model:$('model').value,query:$('search').value,discount:$('discount-filter').value||'all'}}
 function filtered(){return filterProducts(data,scope())}
 function confirmed(ps=data){return ps.filter(p=>stocks.get(p.code)?.stores?.length)}

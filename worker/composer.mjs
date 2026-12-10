@@ -71,7 +71,7 @@ async function createContent(){
 }
 function openComposer(){if(!selectedProducts.size)return;$('content-dialog').showModal();renderSelection();createContent()}
 function selectProduct(code,checked){
-  if(checked){if(selectedProducts.size>=20&&!selectedProducts.has(code)){render();$('selection-feedback').textContent='Mỗi lần tạo tối đa 20 sản phẩm. Bỏ bớt lựa chọn trước khi thêm.';return}
+  if(checked){if(selectedProducts.size>=MAX_SELECTED_PRODUCTS&&!selectedProducts.has(code)){render();$('selection-feedback').textContent='Mỗi lần tạo tối đa 30 sản phẩm. Bỏ bớt lựa chọn trước khi thêm.';return}
     const p=filtered().find(p=>p.code===code)||displayedProducts.get(code),st=stocks.get(code)||displayedStocks.get(code);
     if(!p||!filterProducts([p],scope()).length||!st?.stores?.length){render();return}selectedProducts.set(code,{...p});
   }else{selectedProducts.delete(code);selectionProblems.delete(code)}
@@ -80,8 +80,8 @@ function selectProduct(code,checked){
 $('cards').addEventListener('change',e=>{const input=e.target.closest('[data-select-product]');if(input)selectProduct(input.dataset.selectProduct,input.checked)});
 $('select-filtered').onclick=()=>{
   const ps=unique([...displayedProducts.values()]).sort((a,b)=>compare(a,b));let added=0;
-  for(const p of ps){if(selectedProducts.has(p.code))continue;if(selectedProducts.size>=20)break;selectedProducts.set(p.code,{...p});added++}
-  selectionChanged();render();$('selection-feedback').textContent='Đã thêm '+added+' sản phẩm theo thứ tự xếp hạng hiện tại. Tối đa 20 sản phẩm trong một lượt tạo.';
+  for(const p of ps){if(selectedProducts.has(p.code))continue;if(selectedProducts.size>=MAX_SELECTED_PRODUCTS)break;selectedProducts.set(p.code,{...p});added++}
+  selectionChanged();render();$('selection-feedback').textContent='Đã thêm '+added+' sản phẩm theo thứ tự xếp hạng hiện tại. Đang chọn '+selectedProducts.size+' / 30 sản phẩm. Bấm Xuất ảnh danh sách để tạo bảng giá cho nhân viên.';
 };
 $('clear-selection').onclick=()=>{selectedProducts.clear();selectionProblems.clear();selectionChanged();render()};
 $('selected-list').onclick=e=>{const b=e.target.closest('[data-remove-selected]');if(b){selectedProducts.delete(b.dataset.removeSelected);selectionProblems.delete(b.dataset.removeSelected);selectionChanged();render()}};

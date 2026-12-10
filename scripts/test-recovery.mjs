@@ -11,9 +11,9 @@ const elements=new Map(),element=id=>{if(!elements.has(id))elements.set(id,{valu
 element('view').value='all';element('content-type').value='post';element('content-layout').value='combined';
 const context=vm.createContext({document:{getElementById:element,querySelectorAll:()=>[]},console,Intl,Date,Map,Set,setTimeout,clearTimeout,AbortSignal,Blob,URL});
 const script=clientSource();vm.runInContext(script.slice(0,script.lastIndexOf('try{\n  const config=')),context);
-const stamp=new Date().toISOString();context.fixture=Array.from({length:21},(_,i)=>({code:String(100001+i),sector:'dtdd',group:'Điện thoại',brand:'Samsung',model:'Model '+i,name:'Product '+i,price:8000000,original:10000000,amount:2000000,percent:20,priceCheckedAt:stamp}));
+const stamp=new Date().toISOString();context.fixture=Array.from({length:31},(_,i)=>({code:String(100001+i),sector:'dtdd',group:'Điện thoại',brand:'Samsung',model:'Model '+i,name:'Product '+i,price:8000000,original:10000000,amount:2000000,percent:20,priceCheckedAt:stamp}));
 vm.runInContext('data=fixture;sectors=[{id:"dtdd",name:"Điện thoại"}];for(const p of fixture)stocks.set(p.code,{stores:[{address:"Đà Nẵng"}],checkedAt:new Date().toISOString()});for(const p of fixture)selectProduct(p.code,true);',context);
-assert.equal(vm.runInContext('selectedProducts.size',context),20);assert(element('selection-feedback').textContent.includes('20'));
+assert.equal(vm.runInContext('selectedProducts.size',context),30);assert(element('selection-feedback').textContent.includes('30'));
 vm.runInContext('$("clear-selection").onclick()',context);assert.equal(vm.runInContext('selectedProducts.size',context),0);
 vm.runInContext('$("select-filtered").onclick()',context);assert.equal(vm.runInContext('selectedProducts.size',context),20);
 // A pending generation must not publish its result after selection changes.

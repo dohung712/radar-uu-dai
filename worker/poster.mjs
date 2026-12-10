@@ -15,9 +15,10 @@ function preparePosterExport(){
   try{canvas.toBlob(blob=>{
     if(job!==posterExportJob||key!==posterExportKey()||!posterValid())return;
     if(!blob){$('poster-share-feedback').textContent='Chưa xuất được ảnh PNG. Bấm cập nhật ảnh để thử lại.';renderPosterControls();return}
-    try{const name='topzone-signature-'+($('poster-layout').value||'collection')+'-'+new Date().toISOString().slice(0,10)+'-'+(posterPage+1)+'.png';
+    try{const layout=$('poster-layout').value||'collection',count=Math.min(posterPerPage(),posterProducts.length-posterPage*posterPerPage()),prefix=layout.startsWith('list-')?'topzone-danh-sach-'+count:'topzone-signature-'+layout;
+      const name=prefix+'-'+new Date().toISOString().slice(0,10)+'-'+(posterPage+1)+'.png';
       const file=typeof File==='function'?new File([blob],name,{type:'image/png'}):null;
-      posterExport={key,blob,file,name,url:URL.createObjectURL(blob)};
+      posterExport={key,blob,file,name,width:canvas.width,height:canvas.height,url:URL.createObjectURL(blob)};
       $('poster-share-feedback').textContent=canSharePosterFile()?'Ảnh sẵn sàng. Bấm Chia sẻ để chọn Zalo, Facebook hoặc Lưu hình ảnh trong bảng chia sẻ của máy.':'Ảnh sẵn sàng. Bấm Lưu ảnh để mở ảnh và nhấn giữ để lưu; trình duyệt này chưa hỗ trợ chia sẻ tệp trực tiếp.';
     }catch{$('poster-share-feedback').textContent='Chưa chuẩn bị được tệp ảnh. Bấm cập nhật ảnh để thử lại.'}
     renderPosterControls();
@@ -25,7 +26,7 @@ function preparePosterExport(){
 }
 function showPosterSave(message){
   if(!posterExportCurrent())return;
-  $('poster-save-image').src=posterExport.url;$('poster-save-panel').hidden=false;$('poster-canvas').hidden=true;
+  $('poster-save-image').src=posterExport.url;$('poster-save-image').width=posterExport.width;$('poster-save-image').height=posterExport.height;$('poster-save-panel').hidden=false;$('poster-canvas').hidden=true;
   $('poster-share-feedback').textContent=message||'Nhấn giữ ảnh bên dưới rồi chọn Lưu vào Ảnh / Tải hình ảnh. Trên iPhone cũng có thể bấm Chia sẻ và chọn Lưu hình ảnh.';
   $('poster-save-panel').scrollIntoView?.({block:'nearest',behavior:'smooth'});
 }
@@ -46,6 +47,7 @@ function posterValid(){return posterProducts.length&&posterRevision===selectedRe
 function renderPosterControls(){
   if(posterExport&&!posterExportCurrent())discardPosterExport();
   $('open-poster').disabled=!selectedProducts.size||composerBusy||posterLoading;
+  $('open-list-poster').disabled=!selectedProducts.size||composerBusy||posterLoading;
   for(const id of ['download-poster','save-poster','share-poster'])$(id).disabled=!posterExportCurrent()||posterSharing;
   $('poster-prev').disabled=!posterValid()||posterPage===0;
   $('poster-next').disabled=!posterValid()||posterPage>=Math.ceil(posterProducts.length/posterPerPage())-1;
@@ -59,7 +61,43 @@ function posterText(ctx,text,x,y,maxWidth,font,lineHeight,maxLines){
   for(let i=0;i<lines.length;i++)ctx.fillText(lines[i],x,y+i*lineHeight);return lines.length;
 }
 
-function posterPerPage(){return $('poster-layout').value==='single'?1:4}
+function posterPerPage(){const layout=$('poster-layout').value;if(/^list-(10|20|30)$/.test(layout))return Number(layout.slice(5));return layout==='single'?1:4}
+function staffLines(c,value,width){
+  const lines=[];let line='';
+  for(const word of cleanText(value).split(' ')){
+    if(c.measureText(word).width>width){if(line){lines.push(line);line=''}for(const char of word){if(line&&c.measureText(line+char).width>width){lines.push(line);line=''}line+=char}continue}
+    const next=line?line+' '+word:word;if(line&&c.measureText(next).width>width){lines.push(line);line=word}else line=next;
+  }
+  if(line)lines.push(line);return lines.length?lines:[''];
+}
+function drawStaffList(canvas,batch,pages){
+  canvas.width=1600;let c=canvas.getContext('2d');c.font='700 25px Arial, sans-serif';
+  const rows=batch.map(p=>{const lines=staffLines(c,p.name,650);return {p,lines,height:Math.max(94,lines.length*32+28)}});
+  c.font='600 24px Arial, sans-serif';const address=staffLines(c,posterShop.address,1504);
+  const tableTop=232,headerHeight=62,footerHeight=150+address.length*30,height=tableTop+headerHeight+rows.reduce((n,r)=>n+r.height,0)+footerHeight;
+  if(height>7800)throw Error('Tên sản phẩm quá dài cho một ảnh. Hãy chọn bố cục danh sách 10 sản phẩm/ảnh.');
+  canvas.height=height;c=canvas.getContext('2d');c.fillStyle='#f1f5fa';c.fillRect(0,0,1600,height);
+  c.fillStyle='#11243a';c.fillRect(0,0,1600,tableTop);c.fillStyle='#ffd34e';c.font='700 24px Arial, sans-serif';c.fillText('RADAR ƯU ĐÃI · DANH SÁCH CHO NHÂN VIÊN',48,52);
+  posterFitText(c,posterShop.name,48,104,1504,34,'#ffffff');c.fillStyle='#d7e4f2';c.font='24px Arial, sans-serif';
+  c.fillText(batch.length+' sản phẩm · Đã xác nhận còn hàng tại Đà Nẵng · Ảnh '+(posterPage+1)+'/'+pages,48,154);
+  c.font='21px Arial, sans-serif';c.fillText('Đọc theo thứ tự sản phẩm đã chọn. Giá và mức giảm được kiểm tra lại trước khi xuất.',48,197);
+  c.fillStyle='#dbe6f2';c.fillRect(40,tableTop,1520,headerHeight);c.font='700 23px Arial, sans-serif';c.fillStyle='#243e5b';
+  for(const [label,x]of [['STT',52],['Tên sản phẩm',122],['Giá gốc',822],['Giá bán',1060],['Tiền giảm / %',1300]])c.fillText(label,x,tableTop+40);
+  let y=tableTop+headerHeight;
+  rows.forEach(({p,lines,height:rowHeight},i)=>{
+    c.fillStyle=i%2?'#eef4fa':'#ffffff';c.fillRect(40,y,1520,rowHeight);c.fillStyle='#8494a8';c.fillRect(40,y+rowHeight-1,1520,1);
+    c.font='23px Arial, sans-serif';c.fillStyle='#52677f';c.fillText(String(posterPage*posterPerPage()+i+1),54,y+39);
+    c.font='700 25px Arial, sans-serif';c.fillStyle='#172b43';lines.forEach((line,n)=>c.fillText(line,122,y+38+n*32));
+    posterFitText(c,p.original==null?'Chưa có':money(p.original),822,y+40,218,25,'#6e7f93');
+    if(p.amount>0){c.font='700 25px Arial, sans-serif';c.fillStyle='#7d8ca0';c.fillRect(822,y+32,Math.min(218,c.measureText(money(p.original)).width),1)}
+    posterFitText(c,money(p.price),1060,y+40,218,28,'#a73720');
+    posterFitText(c,p.amount>0?money(p.amount):p.original==null?'Chưa đối chiếu':'Không giảm',1300,y+40,234,25,'#087555');
+    c.font='22px Arial, sans-serif';c.fillStyle='#536a80';c.fillText(p.percent==null?'—':pct(p.percent),1300,y+72);y+=rowHeight;
+  });
+  const footerY=y;c.fillStyle='#11243a';c.fillRect(0,footerY,1600,height-footerY);c.font='700 23px Arial, sans-serif';c.fillStyle='#f4d57b';c.fillText('CỬA HÀNG · THÔNG TIN TRIỂN KHAI',48,footerY+43);
+  c.font='600 24px Arial, sans-serif';c.fillStyle='#ffffff';address.forEach((line,i)=>c.fillText(line,48,footerY+82+i*30));
+  const oldest=batch.map(p=>p.priceCheckedAt).sort()[0];c.font='21px Arial, sans-serif';c.fillStyle='#b8c8d9';c.fillText('Giá ghi nhận '+contentTime(oldest)+'. Giá và tồn có thể thay đổi; xác nhận lại trước khi tư vấn/chốt đơn.',48,height-32);
+}
 function posterRound(c,x,y,w,h,r,color){c.fillStyle=color;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
 function posterFitText(c,text,x,y,width,size,color){c.fillStyle=color;while(size>16){c.font='700 '+size+'px Arial, sans-serif';if(c.measureText(text).width<=width)break;size--}c.fillText(text,x,y)}
 function posterGradient(c,x0,y0,x1,y1,stops){const g=c.createLinearGradient(x0,y0,x1,y1);for(const [at,color]of stops)g.addColorStop(at,color);return g}
@@ -127,8 +165,14 @@ function posterWide(c,p,x,y,h=430){
 }
 function drawPoster(){
   renderPosterControls();if(!posterValid())return;
-  const canvas=$('poster-canvas'),c=canvas.getContext('2d');canvas.hidden=false;
+  const canvas=$('poster-canvas');canvas.hidden=false;
+  $('poster-title').textContent=$('poster-layout').value.startsWith('list-')?'Ảnh danh sách cho nhân viên':'Ảnh truyền thông';
   const limit=posterPerPage(),batch=posterProducts.slice(posterPage*limit,posterPage*limit+limit).map(contentFacts),pages=Math.ceil(posterProducts.length/limit);
+  if($('poster-layout').value.startsWith('list-')){
+    try{drawStaffList(canvas,batch,pages);$('poster-counter').textContent='Ảnh danh sách '+(posterPage+1)+' / '+pages+' · '+batch.length+' sản phẩm trên ảnh · '+posterProducts.length+' sản phẩm đủ dữ liệu';preparePosterExport()}
+    catch(e){posterRevision=-1;discardPosterExport();renderPosterControls();$('poster-feedback').textContent=e.message}return;
+  }
+  canvas.width=1080;canvas.height=1350;const c=canvas.getContext('2d');
   c.clearRect(0,0,1080,1350);posterBackdrop(c);posterHeader(c,batch.length===1);
   if(batch.length===1)posterSingle(c,batch[0]);
   else if(batch.length===2){posterWide(c,batch[0],48,266);posterWide(c,batch[1],48,720)}
@@ -153,13 +197,14 @@ async function createPoster(){
   if(draftRevision!==selectedRevision||!validatedProducts.length||Date.now()>=draftExpiresAt){$('poster-feedback').textContent=$('content-feedback').textContent;renderPosterControls();return}
   posterProducts=validatedProducts.map(contentFacts);posterShop={...shop};posterRevision=selectedRevision;posterExpiresAt=draftExpiresAt;posterPage=0;
   const revision=selectedRevision;posterLoading=true;posterImages.clear();$('poster-feedback').textContent='Giá đã kiểm tra. Đang tải ảnh sản phẩm…';renderPosterControls();
-  try{await pool(posterProducts,3,async p=>{const img=await loadPosterImage(p);if(img)posterImages.set(p.code,img)})}finally{posterLoading=false}
+  try{if(!$('poster-layout').value.startsWith('list-'))await pool(posterProducts,3,async p=>{const img=await loadPosterImage(p);if(img)posterImages.set(p.code,img)})}finally{posterLoading=false}
   if(revision!==selectedRevision||posterRevision!==revision){renderPosterControls();return}
   const missing=posterProducts.length-posterImages.size;
-  $('poster-feedback').textContent='Đã kiểm tra '+posterProducts.length+' sản phẩm · tải được '+posterImages.size+' ảnh.'+(missing?' '+missing+' ảnh chưa tải được; ảnh xuất có ô thông báo. Bấm cập nhật để thử lại.':' Có thể tải PNG để đăng Facebook, Zalo.');
+  $('poster-feedback').textContent=$('poster-layout').value.startsWith('list-')?'Đã xác minh '+posterProducts.length+'/'+selectedProducts.size+' sản phẩm. Xuất bảng giá đầy đủ; không cần tải ảnh sản phẩm.'+(posterProducts.length<selectedProducts.size?' Các sản phẩm chưa đủ dữ liệu không được đưa vào ảnh; mở Tạo nội dung để xem chi tiết.':''):'Đã kiểm tra '+posterProducts.length+' sản phẩm · tải được '+posterImages.size+' ảnh.'+(missing?' '+missing+' ảnh chưa tải được; ảnh xuất có ô thông báo. Bấm cập nhật để thử lại.':' Có thể tải PNG để đăng Facebook, Zalo.');
   drawPoster();
 }
 $('open-poster').onclick=()=>{if(!selectedProducts.size)return;$('poster-dialog').showModal();createPoster()};
+$('open-list-poster').onclick=()=>{if(!selectedProducts.size)return;$('poster-layout').value='list-'+displayLimit();$('poster-dialog').showModal();createPoster()};
 $('refresh-poster').onclick=createPoster;
 $('close-poster').onclick=()=>$('poster-dialog').close();
 $('poster-dialog').onclick=e=>{if(e.target===$('poster-dialog'))$('poster-dialog').close()};
@@ -173,4 +218,4 @@ $('save-poster').onclick=()=>showPosterSave();
 $('share-poster').onclick=sharePoster;
 $('close-save-panel').onclick=()=>{$('poster-save-panel').hidden=true;$('poster-canvas').hidden=!posterValid()};
 
-$('poster-layout').onchange=()=>{posterPage=0;drawPoster()};
+$('poster-layout').onchange=()=>{posterPage=0;if(!$('poster-layout').value.startsWith('list-')&&posterProducts.some(p=>p.image&&!posterImages.has(p.code)))createPoster();else drawPoster()};

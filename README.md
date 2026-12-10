@@ -1,5 +1,7 @@
 # Radar ưu đãi Đà Nẵng
 
+**Ảnh danh sách cho nhân viên (1.0.5):** chọn hiển thị 10 / 20 / 30 sản phẩm, tích chọn danh sách rồi bấm **Xuất ảnh danh sách**. Mỗi ảnh có số thứ tự, đầy đủ tên sản phẩm, giá gốc, giá bán, tiền giảm, % giảm, địa chỉ cửa hàng và giờ đọc giá. Bố cục danh sách 10 / 20 / 30 sản phẩm trên một ảnh PNG dọc, không cần tải ảnh sản phẩm nên nhẹ hơn chế độ truyền thông. Nếu chỉ có 14 sản phẩm hợp lệ, xuất đúng 14 dòng. Có thể chọn tối đa 30 sản phẩm; chọn 10 hoặc 20 dòng/ảnh khi muốn chia nhiều ảnh. Giá/tồn được kiểm tra lại trước khi xuất; sản phẩm chưa xác minh đủ bị loại và có thông báo. Ảnh danh sách dùng chung nút lưu, tải PNG và chia sẻ của điện thoại.
+
 **Phân quyền email cho bản web:** bản đang triển khai chuyển sang đăng nhập email/mật khẩu riêng. Quản trị chính `dohung712@gmail.com` cấp và thu hồi quyền tại `/admin`. Người được mời nhận liên kết riêng một lần (24 giờ), tự đặt mật khẩu; tool không gửi email tự động. Quản trị cần tự khởi tạo mật khẩu lần đầu trước khi mở đăng nhập độc lập cho người khác. Thu hồi quyền / tạo lại liên kết sẽ khóa các phiên cũ. Đây là giới hạn truy cập máy chủ web; bản Windows và bản mã nguồn đã tải vẫn chạy độc lập, không thể thu hồi từ xa.
 
 Bản hosted có `worker/access.mjs`, `worker/access-ui.html`, `drizzle/0000_access.sql` và `scripts/build-hosted.mjs`. Cần binding D1 `DB`, secret `RADAR_ACCESS_PEPPER` riêng và cấu hình `ACCESS_AUTH_REQUIRED=1`. Chỉ bật `ACCESS_SETUP_ALLOWED=1` trong bước khởi tạo trên Site riêng tư do chủ tài khoản quản lý, tắt sau khi xong. Không đưa database, session, liên kết mời hoặc secret vào Git. Builder hosted mặc định từ chối nếu thiếu cấu hình. `scripts/build.mjs` vẫn tạo bản Windows độc lập như trước. Kiểm thử quyền với `node scripts/test-access.mjs`; kiểm thử Worker hosted với `node scripts/build-hosted.mjs` rồi `node --experimental-vm-modules scripts/test-access-built.mjs`.
@@ -56,9 +58,9 @@ node scripts/stop.mjs
 
 1. Chọn **Nhóm hàng** trước khi quét, ví dụ Sạc dự phòng, Tai nghe, Màn hình máy tính. Danh sách nhóm có sẵn ngay khi mở.
 2. Bấm **Quét nhóm này**. Bỏ chọn nhóm để quét cả ngành; chọn tất cả ngành/nhóm để quét toàn bộ.
-3. Lọc tiếp theo hãng, model, từ khóa. Chọn hiển thị 10 hoặc 20 sản phẩm; xếp theo % giảm hoặc tiền giảm.
+3. Lọc tiếp theo hãng, model, từ khóa. Chọn hiển thị 10, 20 hoặc 30 sản phẩm; xếp theo % giảm, tiền giảm, giá bán hoặc tên.
 4. Bấm **Xuất danh sách đang lọc** để tải CSV (mở được trong Excel). Trong Excel, bật Dữ liệu → Bộ lọc; lưu thành XLSX nếu cần.
-5. Tích chọn tối đa 20 sản phẩm, rồi chọn **Tạo nội dung** hoặc **Tạo ảnh truyền thông**.
+5. Tích chọn tối đa 30 sản phẩm, rồi chọn **Xuất ảnh danh sách** cho nhân viên, **Tạo nội dung** hoặc **Tạo ảnh truyền thông**.
 
 Nội dung có mẫu bài đăng, tư vấn và giới thiệu. Ảnh Signature PNG 1080×1350 có ảnh sản phẩm thật, tên, giá gốc, giá sau giảm, mức giảm và địa chỉ. Chọn ảnh riêng từng sản phẩm hoặc bộ tối đa 4 sản phẩm/ảnh; bố cục tự điều chỉnh khi có 1–4 mẫu.
 

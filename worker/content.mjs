@@ -21,7 +21,7 @@ export function contentFacts(product){
 export function discountText(p){return p.amount>0?'Giảm '+contentMoney(p.amount)+' ('+contentPercent(p.percent)+')':p.original==null?'Chưa có giá gốc để đối chiếu':'Không có giảm giá trực tiếp'}
 export function generateContent(products,options={}){
   if(!products?.length)throw Error('Hãy chọn ít nhất một sản phẩm');
-  if(products.length>20)throw Error('Mỗi lần tạo nội dung tối đa 20 sản phẩm');
+  if(products.length>30)throw Error('Mỗi lần tạo nội dung tối đa 30 sản phẩm');
   const shop=shopSettings(options.shop||DEFAULT_SHOP),type=options.type||'post';
   if(!shop.name||!shop.address)throw Error('Cần tên và địa chỉ cửa hàng');
   if(!CONTENT_TYPES[type])throw Error('Loại nội dung không hợp lệ');
