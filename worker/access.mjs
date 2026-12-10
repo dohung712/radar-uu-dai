@@ -18,6 +18,15 @@ export async function accessHash(password,salt,pepper){
 function accessHeaders(extra={}){return {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...extra}}
 function accessJson(value,status=200,extra={}){return Response.json(value,{status,headers:accessHeaders(extra)})}
 function accessFail(message,status=403){throw Object.assign(Error(message),{status})}
+function accessRequestField(value, label, maxLength, required=false){
+  if(value==null)value='';
+  if(typeof value!=='string'||value.length>maxLength){
+    accessFail(label+' dùng tối đa '+maxLength+' ký tự.',400);
+  }
+  const clean=value.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f]+/g,' ').trim();
+  if(required&&!clean)accessFail('Vui lòng nhập '+label.toLowerCase()+'.',400);
+  return clean;
+}
 function accessCookie(value,seconds=ACCESS_SESSION_SECONDS){return ACCESS_COOKIE+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+seconds}
 function accessToken(request){const value=(request.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(ACCESS_COOKIE+'='))?.slice(ACCESS_COOKIE.length+1);return /^[a-f0-9]{64}$/.test(value||'')?value:null}
 export async function accessSession(request,env){
@@ -56,9 +65,22 @@ export async function accessGate(request,env,html){
     if(request.method==='POST'){
       if(request.headers.get('origin')!==url.origin)accessFail('Yêu cầu không cùng website.',403);
       if(!path.startsWith('/auth/'))return {response:accessJson({error:'Không hỗ trợ thao tác này.'},405)};
-      const publicWrite=['/auth/login','/auth/activate','/auth/setup'].includes(path);
+      const publicWrite=['/auth/login','/auth/activate','/auth/setup','/auth/access-request'].includes(path);
       if(!publicWrite){if(!session)accessFail('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',401);if(!accessEqual(request.headers.get('X-Radar-CSRF'),session.csrf))accessFail('Yêu cầu không hợp lệ. Tải lại trang rồi thử lại.',403)}
       const body=await accessBody(request);
+      if(path==='/auth/access-request'){
+        await accessLimit(request,env,'access-request',6,600);
+        const email=accessEmail(body.email);
+        const name=accessRequestField(body.name,'Họ tên',80,true);
+        const unit=accessRequestField(body.unit,'Cửa hàng / bộ phận',100);
+        // Keep the same response for a new request, a duplicate, and an existing account.
+        await env.DB.prepare(`
+          INSERT OR IGNORE INTO radar_access_requests (email, name, unit, requested_at)
+          SELECT ?, ?, ?, ?
+          WHERE NOT EXISTS (SELECT 1 FROM radar_users WHERE email=? AND (status='active' OR role='admin'))
+        `).bind(email,name,unit,Date.now(),email).run();
+        return {response:accessJson({ok:true},202)};
+      }
       if(path==='/auth/setup'){
         if(!await accessOwnerSetup(request,env))accessFail('Chỉ chủ website được tạo quản trị lần đầu.',403);
         const salt=accessRandom(),hash=await accessHash(body.password,salt,env.RADAR_ACCESS_PEPPER),now=Date.now();
@@ -101,13 +123,21 @@ export async function accessGate(request,env,html){
       if(path.startsWith('/auth/admin/')){
         if(session.role!=='admin'||session.email!==ACCESS_ADMIN)accessFail('Chỉ quản trị được cấp hoặc thu hồi quyền.',403);
         const email=accessEmail(body.email);if(email===ACCESS_ADMIN)accessFail('Không thể thay đổi quyền của quản trị chính.',400);
+        if(path==='/auth/admin/dismiss-request'){
+          await env.DB.prepare('DELETE FROM radar_access_requests WHERE email=?').bind(email).run();
+          return {response:accessJson({ok:true})};
+        }
         if(path==='/auth/admin/grant'){
           const existing=await env.DB.prepare('SELECT status FROM radar_users WHERE email=?').bind(email).first();
-          if(existing?.status==='active')return {response:accessJson({ok:true,email,mode:'existing',loginUrl:url.origin+'/login'})};
+          if(existing?.status==='active'){
+            await env.DB.prepare('DELETE FROM radar_access_requests WHERE email=?').bind(email).run();
+            return {response:accessJson({ok:true,email,mode:'existing',loginUrl:url.origin+'/login'})};
+          }
           const salt=accessRandom(),passwordHash=await accessHash('123456',salt,env.RADAR_ACCESS_PEPPER),now=Date.now();
           const granted=await env.DB.batch([
             env.DB.prepare('INSERT INTO radar_users(email,role,status,password_hash,salt,created_at,updated_at) VALUES(?,\'viewer\',\'active\',?,?,?,?) ON CONFLICT(email) DO UPDATE SET status=\'active\',password_hash=excluded.password_hash,salt=excluded.salt,invite_hash=NULL,updated_at=excluded.updated_at WHERE radar_users.status!=\'active\'').bind(email,passwordHash,salt,now,now),
-            env.DB.prepare('DELETE FROM radar_sessions WHERE email=? AND EXISTS(SELECT 1 FROM radar_users WHERE email=? AND salt=?)').bind(email,email,salt),env.DB.prepare('DELETE FROM radar_invites WHERE email=? AND EXISTS(SELECT 1 FROM radar_users WHERE email=? AND salt=?)').bind(email,email,salt)
+            env.DB.prepare('DELETE FROM radar_sessions WHERE email=? AND EXISTS(SELECT 1 FROM radar_users WHERE email=? AND salt=?)').bind(email,email,salt),env.DB.prepare('DELETE FROM radar_invites WHERE email=? AND EXISTS(SELECT 1 FROM radar_users WHERE email=? AND salt=?)').bind(email,email,salt),
+            env.DB.prepare('DELETE FROM radar_access_requests WHERE email=? AND EXISTS(SELECT 1 FROM radar_users WHERE email=? AND status=\'active\')').bind(email,email)
           ]);
           if(granted[0].meta.changes!==1)return {response:accessJson({ok:true,email,mode:'existing',loginUrl:url.origin+'/login'})};
           return {response:accessJson({ok:true,email,mode:'default',defaultPassword:'123456',loginUrl:url.origin+'/login'})};
@@ -117,7 +147,8 @@ export async function accessGate(request,env,html){
           await env.DB.batch([
             env.DB.prepare('INSERT INTO radar_users(email,role,status,invite_hash,created_at,updated_at) VALUES(?,\'viewer\',\'invited\',?,?,?) ON CONFLICT(email) DO UPDATE SET status=\'invited\',password_hash=NULL,salt=NULL,invite_hash=excluded.invite_hash,updated_at=excluded.updated_at').bind(email,hash,now,now),
             env.DB.prepare('DELETE FROM radar_sessions WHERE email=?').bind(email),env.DB.prepare('DELETE FROM radar_invites WHERE email=?').bind(email),
-            env.DB.prepare('INSERT INTO radar_invites(token_hash,email,expires_at) VALUES(?,?,?)').bind(hash,email,expiresAt)
+            env.DB.prepare('INSERT INTO radar_invites(token_hash,email,expires_at) VALUES(?,?,?)').bind(hash,email,expiresAt),
+            env.DB.prepare('DELETE FROM radar_access_requests WHERE email=?').bind(email)
           ]);
           return {response:accessJson({ok:true,email,expiresAt,link:url.origin+'/activate#token='+token+'&email='+encodeURIComponent(email)})};
         }
@@ -135,6 +166,16 @@ export async function accessGate(request,env,html){
       return {response:accessJson({ready:true})};
     }
     if(path==='/auth/me')return {response:accessJson({user:session?{email:session.email,role:session.role}:null,csrf:session?.csrf||null,setupAvailable:await accessOwnerSetup(request,env)})};
+    if(path==='/auth/admin/requests'){
+      if(!session)accessFail('Vui lòng đăng nhập.',401);
+      if(session.role!=='admin'||session.email!==ACCESS_ADMIN)accessFail('Không có quyền quản trị.',403);
+      const requests=await env.DB.prepare(`
+        SELECT email, name, unit, requested_at AS requestedAt
+        FROM radar_access_requests
+        ORDER BY requested_at DESC, email
+      `).all();
+      return {response:accessJson({requests:requests.results})};
+    }
     if(path==='/auth/admin/users'){
       if(!session)accessFail('Vui lòng đăng nhập.',401);if(session.role!=='admin'||session.email!==ACCESS_ADMIN)accessFail('Không có quyền quản trị.',403);
       const list=await env.DB.prepare('SELECT email,role,status,created_at,updated_at FROM radar_users ORDER BY role,email').all();return {response:accessJson({users:list.results})};

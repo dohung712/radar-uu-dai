@@ -1,30 +1,161 @@
 <!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Đăng nhập · Radar ưu đãi</title><style>
 *{box-sizing:border-box}body{margin:0;background:#eff3f8;color:#17293e;font:16px/1.6 system-ui,-apple-system,sans-serif}header{background:#122238;color:white;padding:20px 5vw;font-size:20px;font-weight:800}header span{color:#ffd331}main{max-width:1000px;margin:32px auto;padding:0 16px}h1{font-size:28px;line-height:1.25;margin:0 0 12px}h2{font-size:20px}p{margin:12px 0}section,.card{background:white;border:1px solid #d5dfeb;border-radius:16px;padding:24px;margin-bottom:20px}.narrow{max-width:480px;margin:0 auto}label{display:block;font-weight:650;margin:16px 0 5px}input,textarea{display:block;width:100%;font:16px system-ui;padding:13px;border:1px solid #b7c6d7;border-radius:9px;color:#17293e;background:white}input[readonly]{background:#f1f4f8}button,.button{font:700 16px system-ui;display:inline-block;border:1px solid #c4d0de;background:#fff;border-radius:9px;min-height:46px;padding:12px 16px;cursor:pointer;text-decoration:none;color:#17293e}button:disabled{opacity:.5;cursor:wait}.primary{background:#ffd331;border-color:#e1b300}.danger{color:#9c2626;border-color:#e1b5b5}a{color:#17528c}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.hint{font-size:14px;color:#52677e}.message{white-space:pre-wrap;background:#e6effb;border-radius:10px;padding:14px;margin:14px 0}.message:empty{display:none}.error{background:#fbe9e6;color:#8c2626}.roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.person{border:1px solid #d5dfeb;border-radius:12px;padding:16px;overflow-wrap:anywhere}.person strong{display:block}.person small{display:block;color:#52677e}.person .actions button{font-size:14px}.topline{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:20px}[hidden]{display:none!important}@media(max-width:600px){main{margin:20px auto}section,.card{padding:20px}.roster{grid-template-columns:1fr}h1{font-size:25px}.actions>*{flex:1 1 auto}}
+.first-access{margin-top:20px;border-top:1px solid #d5dfeb;padding-top:12px}
+.first-access summary{color:#17528c;cursor:pointer;font-weight:750;padding:10px 0;min-height:44px}
+.first-access ol{padding-left:24px;margin:6px 0 16px}
+.first-access li{padding:3px 0}
+.access-requests{margin:24px 0;border-bottom:1px solid #d5dfeb;padding-bottom:24px}
+.access-requests h2{margin:0}
+.access-requests .topline{margin-bottom:12px}
+.access-requests .person strong+span{display:block}
+.access-requests .person .actions{margin-top:12px}
+@media(max-width:600px){.first-access summary{font-size:16px}.first-access .actions button{width:100%}.access-requests .topline>*{width:100%}}
 </style></head><body><header><span>◎</span> radar ưu đãi · Tài khoản</header><main>
 <div id="page-message" class="message" role="status" aria-live="polite">Đang kiểm tra phiên đăng nhập…</div>
-<section id="login-panel" class="narrow" hidden><h1>Đăng nhập để sử dụng</h1><p>Chỉ email được quản trị cấp quyền mới truy cập được.</p><form id="login-form"><label for="login-email">Email đã được cấp quyền</label><input id="login-email" type="email" autocomplete="username" required maxlength="254"><label for="login-password">Mật khẩu</label><input id="login-password" type="password" autocomplete="current-password" required minlength="1" maxlength="128"><div class="actions"><button class="primary" type="submit">Đăng nhập</button></div></form><p class="hint">Không cần tài khoản ChatGPT. Tài khoản mới: dùng mật khẩu mặc định 123456, rồi vào Tài khoản để đổi mật khẩu tùy chọn. Nếu chưa có quyền hoặc quên mật khẩu, liên hệ quản trị.</p></section>
+<section id="login-panel" class="narrow" hidden>
+  <h1>Đăng nhập Radar ưu đãi</h1>
+  <form id="login-form">
+    <label for="login-email">Email đã được cấp quyền</label>
+    <input id="login-email" type="email" autocomplete="username" autocapitalize="off" required maxlength="254">
+    <label for="login-password">Mật khẩu</label>
+    <input id="login-password" type="password" autocomplete="current-password" required maxlength="128">
+    <div class="actions"><button class="primary" type="submit">Đăng nhập</button></div>
+  </form>
+  <details class="first-access">
+    <summary>Lần đầu sử dụng? Yêu cầu cấp quyền</summary>
+    <ol>
+      <li>Điền thông tin bên dưới và gửi yêu cầu ngay trong Radar.</li>
+      <li>Chờ quản trị xác nhận cấp quyền cho email của bạn.</li>
+      <li>Đăng nhập bằng email và mật khẩu lần đầu do quản trị hướng dẫn. Vào <strong>Tài khoản</strong> để đổi mật khẩu.</li>
+    </ol>
+    <form id="access-request-form">
+      <label for="request-name">Họ và tên</label>
+      <input id="request-name" name="name" autocomplete="name" required maxlength="80">
+      <label for="request-email">Email muốn dùng để đăng nhập</label>
+      <input id="request-email" name="email" type="email" autocomplete="email" autocapitalize="off" required maxlength="254">
+      <label for="request-unit">Cửa hàng hoặc bộ phận (không bắt buộc)</label>
+      <input id="request-unit" name="unit" autocomplete="organization" maxlength="100">
+      <div class="actions"><button class="primary" type="submit">Gửi yêu cầu cấp quyền</button></div>
+      <p id="request-message" class="message" role="status" aria-live="polite"></p>
+    </form>
+  </details>
+  <p class="hint">Nếu quên mật khẩu, liên hệ quản trị để được đặt lại.</p>
+</section>
 <section id="setup-panel" class="narrow" hidden><h1>Tạo mật khẩu quản trị</h1><p>Khởi tạo một lần cho <strong>dohung712@gmail.com</strong>. Sau đó Anh có thể đăng nhập bằng email và mật khẩu riêng.</p><form id="setup-form"><label for="setup-password">Mật khẩu mới (tự chọn, không để trống)</label><input id="setup-password" type="password" autocomplete="new-password" minlength="1" maxlength="128" required><label for="setup-confirm">Nhập lại mật khẩu</label><input id="setup-confirm" type="password" autocomplete="new-password" minlength="1" maxlength="128" required><div class="actions"><button class="primary" type="submit">Tạo tài khoản quản trị</button></div></form><p class="hint">Chỉ chủ website đang đăng nhập trên nền tảng mới thấy bước khởi tạo này. Không gửi mật khẩu cho người khác.</p></section>
 <section id="activate-panel" class="narrow" hidden><h1>Đặt mật khẩu tài khoản</h1><p>Liên kết mời chỉ dùng một lần và có hạn 24 giờ.</p><label for="invite-email">Email được mời</label><input id="invite-email" type="email" readonly><form id="activate-form"><label for="activate-password">Mật khẩu mới (tự chọn, không để trống)</label><input id="activate-password" type="password" autocomplete="new-password" minlength="1" maxlength="128" required><label for="activate-confirm">Nhập lại mật khẩu</label><input id="activate-confirm" type="password" autocomplete="new-password" minlength="1" maxlength="128" required><div class="actions"><button class="primary" type="submit">Kích hoạt và đăng nhập</button></div></form></section>
 <div id="member-panel" hidden><div class="topline"><strong id="signed-in-email"></strong><div class="actions"><a class="button" href="/">Mở công cụ</a><a class="button" href="/account">Tài khoản</a><a id="admin-link" class="button" href="/admin" hidden>Quản trị email</a><button id="logout" type="button">Đăng xuất</button></div></div>
-<section id="admin-panel" hidden><h1>Quản trị quyền email</h1><p>Quản trị chính: <strong>dohung712@gmail.com</strong>. Các email khác chỉ có quyền dùng công cụ. Tài khoản mới được cấp quyền đăng nhập ngay với mật khẩu mặc định <strong>123456</strong>; người dùng tự đổi trong mục Tài khoản.</p><form id="invite-form"><label for="new-email">Email cần cấp quyền</label><input id="new-email" type="email" autocomplete="off" required maxlength="254" placeholder="ten@example.com"><div class="actions"><button class="primary" type="submit">Cấp quyền tài khoản</button><button id="refresh-users" type="button">Tải lại danh sách</button></div></form><div id="invite-result" class="message" hidden><p id="invite-description"></p><label id="invite-link-label" for="invite-link">Liên kết đăng nhập / đặt lại mật khẩu</label><textarea id="invite-link" readonly rows="4"></textarea><div class="actions"><button id="copy-invite" type="button">Sao chép liên kết</button></div><p class="hint">Tài khoản mới đăng nhập bằng email được cấp quyền và mật khẩu 123456. Người dùng tự đổi mật khẩu tùy chọn trong mục Tài khoản. Liên kết đặt lại chỉ dùng cho đúng chủ email, có hạn 24 giờ; tool chưa gửi email tự động.</p></div><h2>Danh sách được cấp quyền</h2><div id="users" class="roster"></div></section>
+<section id="admin-panel" hidden>
+  <h1>Quản trị quyền email</h1>
+  <p>Quản trị chính <strong>dohung712@gmail.com</strong>. Tài khoản mới đăng nhập bằng mật khẩu mặc định <strong>123456</strong> và đổi trong mục Tài khoản.</p>
+  <div class="access-requests">
+    <div class="topline">
+      <h2>Yêu cầu chờ duyệt</h2>
+      <button id="refresh-users" type="button">Tải lại danh sách</button>
+    </div>
+    <p class="hint">Đối chiếu email với nhân viên trước khi cấp quyền, sau đó báo họ quay lại trang đăng nhập.</p>
+    <p id="requests-status" class="hint" role="status" aria-live="polite">Đang tải yêu cầu…</p>
+    <div id="access-requests" class="roster"></div>
+  </div>
+  <h2>Cấp quyền trực tiếp</h2>
+  <form id="invite-form">
+    <label for="new-email">Email cần cấp quyền</label>
+    <input id="new-email" type="email" autocomplete="off" autocapitalize="off" required maxlength="254" placeholder="ten@example.com">
+    <div class="actions"><button class="primary" type="submit">Cấp quyền tài khoản</button></div>
+  </form>
+  <div id="invite-result" class="message" hidden>
+    <p id="invite-description"></p>
+    <label id="invite-link-label" for="invite-link">Liên kết đăng nhập / đặt lại mật khẩu</label>
+    <textarea id="invite-link" readonly rows="4"></textarea>
+    <div class="actions"><button id="copy-invite" type="button">Sao chép liên kết</button></div>
+    <p class="hint">Gửi riêng hướng dẫn hoặc liên kết đặt lại mật khẩu cho chủ email. Liên kết đặt lại có hạn 24 giờ.</p>
+  </div>
+  <h2>Danh sách được cấp quyền</h2>
+  <div id="users" class="roster"></div>
+</section>
 <section id="account-panel" hidden><h1>Tài khoản của bạn</h1><p>Quyền được quản trị quản lý theo email. Đổi mật khẩu sẽ đăng xuất các phiên cũ trên máy khác.</p><form id="password-form"><label for="current-password">Mật khẩu hiện tại</label><input id="current-password" type="password" autocomplete="current-password" minlength="1" maxlength="128" required><label for="new-password">Mật khẩu mới</label><input id="new-password" type="password" autocomplete="new-password" minlength="1" maxlength="128" required><label for="confirm-password">Nhập lại mật khẩu mới</label><input id="confirm-password" type="password" autocomplete="new-password" minlength="1" maxlength="128" required><div class="actions"><button class="primary" type="submit">Đổi mật khẩu</button></div></form></section></div>
 </main><script type="module">
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let me=null,busy=false;const hash=new URLSearchParams(location.hash.slice(1)),inviteToken=hash.get('token')||'';if(location.hash)history.replaceState(null,'',location.pathname);
 function message(text,error=false){$('page-message').textContent=text;$('page-message').classList.toggle('error',error)}
 async function request(path,body){const r=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json','X-Radar-CSRF':me?.csrf||''}:{},...(body?{body:JSON.stringify(body)}:{})});let j;try{j=await r.json()}catch{throw Error('Chưa kết nối được máy chủ đăng nhập. Hãy tải lại trang.')}if(!r.ok)throw Error(j.error||'Không thực hiện được.');return j}
-async function action(fn){if(busy)return;busy=true;for(const b of document.querySelectorAll('button'))b.disabled=true;message('Đang xử lý…');try{await fn()}catch(e){message(e.message,true)}finally{busy=false;for(const b of document.querySelectorAll('button'))b.disabled=false}}
+async function action(fn,report=message){
+  if(busy)return;
+  busy=true;
+  for(const button of document.querySelectorAll('button'))button.disabled=true;
+  report('Đang xử lý…');
+  try{await fn()}catch(error){report(error.message,true)}
+  finally{
+    busy=false;
+    for(const button of document.querySelectorAll('button'))button.disabled=false;
+  }
+}
+function requestMessage(text,error=false){
+  const status=$('request-message');
+  status.textContent=text;
+  status.classList.toggle('error',error);
+}
 function samePassword(a,b){if($(a).value!==$(b).value)throw Error('Hai lần nhập mật khẩu chưa khớp.');return $(a).value}
 async function users(){const j=await request('/auth/admin/users');const labels={active:'Đã cấp quyền',invited:'Đang chờ đặt mật khẩu',revoked:'Đã thu hồi quyền'};$('users').innerHTML=j.users.map(u=>'<article class="person"><strong>'+esc(u.email)+'</strong><small>'+esc(u.role==='admin'?'Quản trị chính':labels[u.status])+'</small>'+(u.role==='admin'?'':'<div class="actions"><button data-invite="'+esc(u.email)+'" data-status="'+esc(u.status)+'" type="button">'+(u.status==='active'?'Gửi liên kết đặt lại mật khẩu':'Cấp quyền · mật khẩu 123456')+'</button>'+(u.status!=='revoked'?'<button class="danger" data-revoke="'+esc(u.email)+'" type="button">Thu hồi quyền</button>':'')+'</div>')+'</article>').join('')}
-async function invite(email,reset=false){const j=await request(reset?'/auth/admin/invite':'/auth/admin/grant',{email});$('invite-link').value=j.link||j.loginUrl;$('invite-link-label').textContent=reset?'Liên kết riêng đặt lại mật khẩu':'Trang đăng nhập';$('invite-description').textContent=reset?'Gửi riêng cho '+j.email+'. Hết hạn: '+new Date(j.expiresAt).toLocaleString('vi-VN'):j.mode==='existing'?j.email+' đã có quyền. Mật khẩu hiện tại được giữ nguyên.':j.email+' đã được cấp quyền. Mật khẩu mặc định: 123456. Đăng nhập rồi vào Tài khoản để tự đổi mật khẩu.';$('invite-result').hidden=false;await users();message(reset?'Đã tạo liên kết đặt lại mật khẩu. Gửi riêng cho đúng chủ email.':j.mode==='existing'?'Email đã có quyền truy cập.':'Đã cấp quyền. Tài khoản đăng nhập ngay với mật khẩu 123456.');$('invite-link').focus()}
+async function accessRequests(){
+  const {requests}=await request('/auth/admin/requests');
+  $('requests-status').textContent=requests.length?'':'Chưa có yêu cầu nào chờ duyệt.';
+  $('access-requests').innerHTML=requests.map(({email,name,unit,requestedAt})=>{
+    const date=new Date(requestedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
+    return '<article class="person"><strong>'+esc(name)+'</strong><span>'+esc(email)+'</span>'+
+      (unit?'<small>'+esc(unit)+'</small>':'')+'<small>Đã gửi '+esc(date)+'</small>'+
+      '<div class="actions"><button type="button" class="primary" data-grant-request="'+esc(email)+'">Cấp quyền</button>'+
+      '<button type="button" data-dismiss-request="'+esc(email)+'">Bỏ qua</button></div></article>';
+  }).join('');
+}
+function refreshAdmin(){return Promise.all([users(),accessRequests()])}
+async function invite(email,reset=false){
+  const result=await request(reset?'/auth/admin/invite':'/auth/admin/grant',{email});
+  $('invite-link').value=result.link||result.loginUrl;
+  $('invite-link-label').textContent=reset?'Liên kết riêng đặt lại mật khẩu':'Trang đăng nhập';
+  $('invite-description').textContent=reset
+    ?'Gửi riêng cho '+result.email+'. Hết hạn '+new Date(result.expiresAt).toLocaleString('vi-VN')
+    :result.mode==='existing'
+      ?result.email+' đã có quyền truy cập và tiếp tục dùng mật khẩu hiện tại.'
+      :result.email+' đã được cấp quyền. Báo nhân viên đăng nhập bằng email trên và mật khẩu 123456, sau đó đổi mật khẩu trong mục Tài khoản.';
+  $('invite-result').hidden=false;
+  $('invite-link').focus();
+  await refreshAdmin();
+  message(reset?'Đã tạo liên kết đặt lại mật khẩu.':result.mode==='existing'?'Email đã có quyền truy cập.':'Đã cấp quyền cho '+result.email+'.');
+}
 $('login-form').onsubmit=e=>{e.preventDefault();action(async()=>{await request('/auth/login',{email:$('login-email').value,password:$('login-password').value});location.assign('/')})};
+$('access-request-form').onsubmit=event=>{
+  event.preventDefault();
+  action(async()=>{
+    const email=$('request-email').value.trim();
+    const name=$('request-name').value.trim();
+    const unit=$('request-unit').value.trim();
+    if(!name)throw Error('Vui lòng nhập họ và tên.');
+    await request('/auth/access-request',{email,name,unit});
+    $('access-request-form').reset();
+    if(!$('login-email').value)$('login-email').value=email;
+    requestMessage('Đã gửi yêu cầu. Chờ quản trị xác nhận, sau đó quay lại đây để đăng nhập.');
+  },requestMessage);
+};
 $('setup-form').onsubmit=e=>{e.preventDefault();action(async()=>{await request('/auth/setup',{password:samePassword('setup-password','setup-confirm')});location.assign('/admin')})};
 $('activate-form').onsubmit=e=>{e.preventDefault();action(async()=>{await request('/auth/activate',{token:inviteToken,password:samePassword('activate-password','activate-confirm')});location.assign('/')})};
 $('logout').onclick=()=>action(async()=>{await request('/auth/logout',{});location.assign('/login')});
 $('invite-form').onsubmit=e=>{e.preventDefault();action(()=>invite($('new-email').value))};
-$('refresh-users').onclick=()=>action(async()=>{await users();message('Đã tải lại danh sách.')});
+$('refresh-users').onclick=()=>action(async()=>{await refreshAdmin();message('Đã tải lại danh sách.')});
+$('access-requests').onclick=event=>{
+  const grant=event.target.closest('[data-grant-request]');
+  if(grant){
+    action(()=>invite(grant.dataset.grantRequest));
+    return;
+  }
+  const dismiss=event.target.closest('[data-dismiss-request]');
+  if(dismiss)action(async()=>{
+    await request('/auth/admin/dismiss-request',{email:dismiss.dataset.dismissRequest});
+    await accessRequests();
+    message('Đã bỏ qua yêu cầu của '+dismiss.dataset.dismissRequest+'.');
+  });
+};
 $('users').onclick=e=>{const add=e.target.closest('[data-invite]'),remove=e.target.closest('[data-revoke]');if(add&&confirm(add.dataset.status==='active'?'Tạo liên kết đặt lại mật khẩu cho '+add.dataset.invite+'? Các phiên cũ sẽ đăng xuất.':'Cấp quyền cho '+add.dataset.invite+' với mật khẩu mặc định 123456?'))action(()=>invite(add.dataset.invite,add.dataset.status==='active'));if(remove&&confirm('Thu hồi quyền của '+remove.dataset.revoke+'? Tài khoản sẽ không truy cập được nữa.'))action(async()=>{await request('/auth/admin/revoke',{email:remove.dataset.revoke});$('invite-result').hidden=true;await users();message('Đã thu hồi quyền và các phiên đăng nhập.')})};
 $('copy-invite').onclick=async()=>{try{await navigator.clipboard.writeText($('invite-link').value);message('Đã sao chép liên kết.')}catch{$('invite-link').focus();$('invite-link').select();message('Đã chọn liên kết. Anh nhấn giữ / sao chép để gửi riêng.')}};
 $('password-form').onsubmit=e=>{e.preventDefault();action(async()=>{await request('/auth/password',{currentPassword:$('current-password').value,password:samePassword('new-password','confirm-password')});$('password-form').reset();me=await request('/auth/me');message('Đã đổi mật khẩu và đăng xuất các phiên cũ.')})};
-try{me=await request('/auth/me');message('');if(me.setupAvailable){$('setup-panel').hidden=false}else if(location.pathname==='/activate'){if(!/^[a-f0-9]{64}$/.test(inviteToken))throw Error('Thiếu liên kết mời. Hãy mở lại liên kết quản trị gửi cho bạn.');$('invite-email').value=hash.get('email')||'';$('activate-panel').hidden=false}else if(me.user){$('member-panel').hidden=false;$('signed-in-email').textContent=me.user.email;$('admin-link').hidden=me.user.role!=='admin';if(location.pathname==='/admin'&&me.user.role==='admin'){$('admin-panel').hidden=false;await users()}else if(location.pathname==='/account')$('account-panel').hidden=false;else location.assign('/')}else $('login-panel').hidden=false}catch(e){message(e.message,true)}
+try{me=await request('/auth/me');message('');if(me.setupAvailable){$('setup-panel').hidden=false}else if(location.pathname==='/activate'){if(!/^[a-f0-9]{64}$/.test(inviteToken))throw Error('Thiếu liên kết mời. Hãy mở lại liên kết quản trị gửi cho bạn.');$('invite-email').value=hash.get('email')||'';$('activate-panel').hidden=false}else if(me.user){$('member-panel').hidden=false;$('signed-in-email').textContent=me.user.email;$('admin-link').hidden=me.user.role!=='admin';if(location.pathname==='/admin'&&me.user.role==='admin'){$('admin-panel').hidden=false;await refreshAdmin()}else if(location.pathname==='/account')$('account-panel').hidden=false;else location.assign('/')}else $('login-panel').hidden=false}catch(e){message(e.message,true)}
 </script></body></html>

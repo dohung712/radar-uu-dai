@@ -10,7 +10,9 @@ function selectedCheckbox(p,compact=false){return '<label class="choose-product'
 function selectionChanged(){selectedRevision++;renderSelection();renderContentControls();$('content-feedback').textContent='Lựa chọn đã thay đổi. Bấm Tạo nội dung để cập nhật giá và bản viết.'}
 function renderSelection(){
   const ps=[...selectedProducts.values()];$('selection-count').textContent=ps.length+' sản phẩm đã chọn';
-  $('selection-help').textContent=ps.length?'Giữ vị trí kết quả khi bạn đang chọn. Giá của sản phẩm được đối chiếu lại khi tạo nội dung.':'Chọn ô bên cạnh sản phẩm, sau đó tạo nội dung cho cửa hàng của bạn.';
+  $('selection-help').textContent=ps.length
+    ? ps.length+' sản phẩm đã chọn. Chọn loại ảnh hoặc nội dung cần tạo.'
+    : 'Chọn sản phẩm ở bước 2 để tạo ảnh hoặc nội dung.';
   $('open-composer').disabled=!ps.length||composerBusy;$('clear-selection').disabled=!ps.length;
   $('select-filtered').disabled=!confirmed(filtered()).length;
   $('selected-list').innerHTML=ps.length?ps.map(p=>'<li><div><strong>'+esc(p.name)+'</strong><span>'+money(p.price)+' · '+discountText(p)+'</span>'+(selectionProblems.has(p.code)?'<small class="pending">'+esc(selectionProblems.get(p.code))+'</small>':'')+'</div><button class="link-btn" data-remove-selected="'+esc(p.code)+'" aria-label="Bỏ chọn '+esc(p.name)+'">Bỏ chọn</button></li>').join(''):'<li>Chọn sản phẩm từ kết quả lọc để bắt đầu.</li>';
@@ -82,7 +84,8 @@ $('cards').addEventListener('change',e=>{const input=e.target.closest('[data-sel
 $('select-filtered').onclick=()=>{
   const ps=unique([...displayedProducts.values()]).sort((a,b)=>compare(a,b));let added=0;
   for(const p of ps){if(selectedProducts.has(p.code))continue;if(selectedProducts.size>=MAX_SELECTED_PRODUCTS)break;selectedProducts.set(p.code,{...p});added++}
-  selectionChanged();render();$('selection-feedback').textContent='Đã thêm '+added+' sản phẩm theo thứ tự xếp hạng hiện tại. Đang chọn '+selectedProducts.size+' / 30 sản phẩm. Bấm 1. Ảnh triển khai nội bộ để tạo bảng giá cho nhân viên.';
+  selectionChanged();render();
+  $('selection-feedback').textContent='Đã thêm '+added+' sản phẩm. Đang chọn '+selectedProducts.size+' / '+MAX_SELECTED_PRODUCTS+' sản phẩm.';
 };
 $('clear-selection').onclick=()=>{selectedProducts.clear();selectionProblems.clear();selectionChanged();render()};
 $('selected-list').onclick=e=>{const b=e.target.closest('[data-remove-selected]');if(b){selectedProducts.delete(b.dataset.removeSelected);selectionProblems.delete(b.dataset.removeSelected);selectionChanged();render()}};

@@ -24,8 +24,37 @@ try{
  const viewerMe=(await call('/auth/me',{cookie:viewer})).json;assert.equal(viewerMe.user.role,'viewer');assert.equal((await call('/api/config',{cookie:viewer})).user.email,'alice@example.com');
  assert.equal((await call('/auth/admin/users',{cookie:viewer})).status,403);
  assert.equal((await call('/auth/admin/invite',{method:'POST',cookie:viewer,csrf:viewerMe.csrf,body:{email:'other@example.com'}})).status,403);
+ const submitAccess=(body,opts={})=>call('/auth/access-request',{method:'POST',body,ip:'access-request-fixture',...opts});
+ const incoming={email:' NEW@example.com ',name:' Nguyễn An ',unit:'Cửa hàng Đà Nẵng',role:'admin'};
+ assert.equal((await submitAccess(incoming,{origin:'https://other.test'})).status,403);
+ assert.equal((await submitAccess({...incoming,name:' '},{ip:'invalid-fields'})).status,400);
+ assert.equal((await submitAccess({...incoming,unit:'x'.repeat(101)},{ip:'invalid-fields'})).status,400);
+ const submitted=await submitAccess(incoming);
+ assert.equal(submitted.status,202);
+ assert.deepEqual(submitted.json,{ok:true});
+ assert.equal(submitted.cookie,undefined);
+ assert.deepEqual((await submitAccess({...incoming,name:'Tên khác'})).json,submitted.json);
+ assert.deepEqual((await submitAccess({email:'alice@example.com',name:'Đã có tài khoản'})).json,submitted.json);
+ const pendingRequests=async()=>(await call('/auth/admin/requests',{cookie:admin})).json.requests;
+ const requests=await pendingRequests();
+ assert.equal(requests.length,1);
+ const [{requestedAt,...requestDetails}]=requests;
+ assert(Number.isFinite(requestedAt));
+ assert.deepEqual(requestDetails,{email:'new@example.com',name:'Nguyễn An',unit:'Cửa hàng Đà Nẵng'});
+ assert.equal((await call('/auth/admin/requests')).status,401);
+ assert.equal((await call('/auth/admin/requests',{cookie:viewer})).status,403);
+ const dismissAccess=(email,opts={})=>call('/auth/admin/dismiss-request',{method:'POST',body:{email},cookie:admin,csrf,...opts});
+ assert.equal((await dismissAccess('new@example.com',{csrf:undefined})).status,403);
+ assert.equal((await dismissAccess('new@example.com',{cookie:viewer,csrf:viewerMe.csrf})).status,403);
+ assert.equal((await call('/auth/login',{method:'POST',body:{email:'new@example.com',password:'123456'},ip:'new-user'})).status,401);
+ const another={email:'dismiss@example.com',name:'Yêu cầu thử'};
+ for(let i=0;i<3;i++)assert.equal((await submitAccess(another)).status,202);
+ assert.equal((await submitAccess(another)).status,429);
+ assert.equal((await dismissAccess(another.email)).status,200);
+ assert.deepEqual((await pendingRequests()).map(r=>r.email),['new@example.com']);
  // New grants log in immediately using the configured default password.
  const granted=await call('/auth/admin/grant',{method:'POST',cookie:admin,csrf,body:{email:'NEW@example.com'}});assert.equal(granted.status,200);assert.equal(granted.json.mode,'default');assert.equal(granted.json.defaultPassword,'123456');
+ assert.deepEqual(await pendingRequests(),[]);
  const freshLogin=await call('/auth/login',{method:'POST',body:{email:'new@example.com',password:'123456'},ip:'new-user'});assert.equal(freshLogin.status,200);const freshMe=(await call('/auth/me',{cookie:freshLogin.cookie})).json;
  assert.equal((await call('/auth/admin/grant',{method:'POST',cookie:freshLogin.cookie,csrf:freshMe.csrf,body:{email:'nobody@example.com'}})).status,403);
  assert.equal((await call('/auth/password',{method:'POST',cookie:freshLogin.cookie,csrf:freshMe.csrf,body:{currentPassword:'123456',password:''}})).status,400);
@@ -55,5 +84,5 @@ try{
  const me=(await call('/auth/me',{cookie:login.cookie})).json;assert.equal((await call('/auth/logout',{method:'POST',cookie:login.cookie,csrf:me.csrf,body:{}})).status,200);assert.equal((await call('/api/config',{cookie:login.cookie})).status,401);
  for(let i=0;i<12;i++)await call('/auth/login',{method:'POST',ip:'rate-ip',body:{email:'nobody@example.com',password}});
  assert.equal((await call('/auth/login',{method:'POST',ip:'rate-ip',body:{email:'nobody@example.com',password}})).status,429);
- console.log('Email allowlist, trusted bootstrap, invite activation/reuse/expiry, CSRF, admin boundaries, revoke, password/session rotation, logout and rate limits passed');
+ console.log('Access request submission, validation, deduplication, administrator approval/dismissal, login, session and rate-limit checks passed');
 }finally{DB.close()}

@@ -122,7 +122,9 @@ function scanTargets(){
 }
 function updateScanTarget(){
   const selected=sectors.find(s=>s.id===sector),ready=scanTargets().length>0,name=selected?.name||'';
-  $('scan-target').textContent=running?'Đang quét ngành '+activeScanSector+' tại '+retailerTitle()+'. Không quét các ngành khác.':ready?'Sẽ quét toàn bộ ngành '+name+' tại '+retailerTitle()+'. Nhóm hàng, hãng và model chỉ lọc kết quả; không thay đổi phạm vi quét.':'Chọn ngành hàng cần quét ở ô được đánh dấu. Chưa chọn ngành thì không đọc danh mục sản phẩm.';
+  $('scan-target').textContent=running
+    ? 'Đang quét ngành '+activeScanSector+' tại '+retailerTitle()+'.'
+    : ready ? 'Sẽ quét ngành '+name+' tại '+retailerTitle()+'.' : 'Chọn ngành hàng, sau đó bấm Quét.';
   for(const id of ['refresh','scan-selected-sector']){$(id).disabled=running||sourceSwitchBusy||!ready;$(id).textContent=running?'Đang quét: '+activeScanSector:ready?'Quét: '+name:'Chọn ngành để quét'}
   $('group').disabled=running||sourceSwitchBusy;$('sector-filter').disabled=running||sourceSwitchBusy;
 }

@@ -2,7 +2,7 @@
 
 **Ảnh danh sách cho nhân viên (1.0.5):** chọn hiển thị 10 / 20 / 30 sản phẩm, tích chọn danh sách rồi bấm **Xuất ảnh danh sách**. Mỗi ảnh có số thứ tự, đầy đủ tên sản phẩm, giá gốc, giá bán, tiền giảm, % giảm, địa chỉ cửa hàng và giờ đọc giá. Bố cục danh sách 10 / 20 / 30 sản phẩm trên một ảnh PNG dọc, không cần tải ảnh sản phẩm nên nhẹ hơn chế độ truyền thông. Nếu chỉ có 14 sản phẩm hợp lệ, xuất đúng 14 dòng. Có thể chọn tối đa 30 sản phẩm; chọn 10 hoặc 20 dòng/ảnh khi muốn chia nhiều ảnh. Giá/tồn được kiểm tra lại trước khi xuất; sản phẩm chưa xác minh đủ bị loại và có thông báo. Ảnh danh sách dùng chung nút lưu, tải PNG và chia sẻ của điện thoại.
 
-**Phân quyền email cho bản web:** bản đang triển khai chuyển sang đăng nhập email/mật khẩu riêng. Quản trị chính `dohung712@gmail.com` cấp và thu hồi quyền tại `/admin`. Người được mời nhận liên kết riêng một lần (24 giờ), tự đặt mật khẩu; tool không gửi email tự động. Quản trị cần tự khởi tạo mật khẩu lần đầu trước khi mở đăng nhập độc lập cho người khác. Thu hồi quyền / tạo lại liên kết sẽ khóa các phiên cũ. Đây là giới hạn truy cập máy chủ web; bản Windows và bản mã nguồn đã tải vẫn chạy độc lập, không thể thu hồi từ xa.
+**Đăng nhập lần đầu trên web:** mở **Lần đầu sử dụng? Yêu cầu cấp quyền** trên trang đăng nhập và gửi họ tên, email, kèm cửa hàng hoặc bộ phận nếu muốn. Quản trị chính `dohung712@gmail.com` xử lý trong **Quản trị email → Yêu cầu chờ duyệt**. Sau khi quản trị xác nhận, nhân viên đăng nhập bằng email đã duyệt và mật khẩu lần đầu do quản trị hướng dẫn, rồi đổi mật khẩu trong **Tài khoản**. Yêu cầu được lưu trong Radar để quản trị kiểm tra. Bản Windows chạy độc lập với tài khoản web.
 
 Bản hosted có `worker/access.mjs`, `worker/access-ui.html`, `drizzle/0000_access.sql` và `scripts/build-hosted.mjs`. Cần binding D1 `DB`, secret `RADAR_ACCESS_PEPPER` riêng và cấu hình `ACCESS_AUTH_REQUIRED=1`. Chỉ bật `ACCESS_SETUP_ALLOWED=1` trong bước khởi tạo trên Site riêng tư do chủ tài khoản quản lý, tắt sau khi xong. Không đưa database, session, liên kết mời hoặc secret vào Git. Builder hosted mặc định từ chối nếu thiếu cấu hình. `scripts/build.mjs` vẫn tạo bản Windows độc lập như trước. Kiểm thử quyền với `node scripts/test-access.mjs`; kiểm thử Worker hosted với `node scripts/build-hosted.mjs` rồi `node --experimental-vm-modules scripts/test-access-built.mjs`.
 
@@ -117,7 +117,7 @@ Chỉ chứa mã nguồn, kiểm thử và hướng dẫn. Không chứa tài kh
 
 ## Quét nhanh theo ngành hàng
 
-Chọn **Nguồn giá → Ngành hàng cần quét → Quét: [tên ngành]**. Mỗi lượt quét toàn bộ ngành đã chọn, không quét các ngành khác. Chưa chọn một ngành cụ thể thì nút quét khóa. Ô ngành được đánh dấu và nút quét đặt ngay bên dưới, có lối tắt đầu trang trên điện thoại/laptop. **Nhóm hàng, hãng và model chỉ lọc kết quả**, không bắt buộc để quét và không thu hẹp danh mục được đọc của ngành. Cách này áp dụng cho cả TGDD và DMX.
+Giao diện chia ba bước: **1. Quét giá**, **2. Lọc và chọn sản phẩm**, **3. Tạo và xuất**. Mở từng bước từ thanh đầu trang. Ở bước 1, chọn nguồn và ngành để quét ngành đó. Ở bước 2, dùng nhóm hàng, hãng hoặc model để lọc kết quả, rồi chọn sản phẩm. Bước 3 có tạo nội dung, xuất ảnh và CSV. Cách này áp dụng cho cả TGDD và DMX.
 
 ## Tài khoản mới và mật khẩu mặc định
 
