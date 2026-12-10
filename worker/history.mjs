@@ -32,11 +32,11 @@ export async function historyApi(url,db,now=Date.now()){
   const rows=result.results.map(r=>({...JSON.parse(r.product_json),priceCheckedAt:r.checked_at,previousPrice:r.previous_price,previousCheckedAt:r.previous_checked_at,delta:r.delta,deltaPercent:r.delta_percent}));
   return {today,date,direction,sort,rows,total:total.count,coverage:{...coverage,baseline:base.count},offset,nextOffset:offset+rows.length,hasMore:offset+rows.length<total.count};
 }
-export async function radarApi(url,ctx,env={}){
+export async function radarApi(url,ctx,env={},{fresh=false,saveHistory=true}={}){
   if(url.pathname.startsWith('/api/used/'))return usedApi(url,env.DB);
   if(url.pathname==='/api/price-history')return historyApi(url,env.DB);
-  const result=await api(url,ctx);
-  if(['/api/catalog','/api/product','/api/variants'].includes(url.pathname)){
+  const result=await api(url,ctx,{fresh});
+  if(saveHistory&&['/api/catalog','/api/product','/api/variants'].includes(url.pathname)){
     try{await recordPrices(env.DB,result.products||(result.product?[result.product]:[]),result.checkedAt,url.searchParams.get('retailer')||'tgdd');result.historySaved=true}
     catch{result.historySaved=false;result.historyWarning='Đọc giá thành công nhưng chưa lưu được lịch sử. Hãy thử quét lại; lần này có thể thiếu trong bảng so sánh theo ngày.'}
   }

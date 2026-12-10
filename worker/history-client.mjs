@@ -3,6 +3,21 @@ const historyProducts=new Map();
 let historyState={up:{rows:[],offset:0,more:true,errors:0},down:{rows:[],offset:0,more:true,errors:0}};
 function historyScopeKey(){return JSON.stringify([activeRetailer,sector,$('group').value,$('brand').value,$('history-date').value,$('history-sort').value])}
 function invalidateHistory(){if(historyKey&&historyKey!==historyScopeKey()){historyRun++;historyKey='';historyBusy=false;historyProducts.clear();for(const d of ['up','down']){$('history-'+d).innerHTML='';$('history-more-'+d).disabled=true}$('history-status').textContent='Bộ lọc đã đổi. Bấm So sánh giá để cập nhật danh sách.';$('history-load').disabled=false}}
+function resetCatalogHistory(status){
+  if(!canViewAdminData)return;
+  historyRun++;
+  historyKey='';
+  historyBusy=false;
+  historyCoverage=null;
+  historyProducts.clear();
+  for(const direction of ['up','down']){
+    $('history-'+direction).innerHTML='';
+    $('history-more-'+direction).disabled=true;
+    $('history-count-'+direction).textContent='';
+  }
+  $('history-load').disabled=false;
+  $('history-status').textContent=status;
+}
 function renderHistoryDirection(direction){
   const state=historyState[direction];
   $('history-'+direction).innerHTML=state.rows.length?state.rows.map((p,i)=>'<article class="history-row"><div class="history-name"><span class="row-rank">'+(i+1)+'</span>'+selectedCheckbox(p,true)+' <a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.name)+'</a><small>'+esc(p.brand)+' · '+esc(p.group)+'</small></div><div><small>Giá ngày '+esc($('history-date').value)+'</small><b>'+money(p.previousPrice)+'</b><small>'+time(p.previousCheckedAt)+'</small></div><div><small>Giá hôm nay</small><b>'+money(p.price)+'</b><small>'+time(p.priceCheckedAt)+'</small></div><div class="'+(direction==='up'?'history-rise':'history-fall')+'"><small>Biến động giá bán</small><b>'+(p.delta>0?'+':'−')+money(Math.abs(p.delta))+'</b><span>'+(p.delta>0?'+':'−')+pct(Math.abs(p.deltaPercent))+'</span><small>'+esc(availabilityText(stocks.get(p.code)))+'</small></div></article>').join(''):'<p class="note">Chưa có sản phẩm '+(direction==='up'?'tăng':'giảm')+' giá đã đối chiếu được.</p>';
@@ -23,7 +38,7 @@ async function findHistory(direction,run){
   }
 }
 async function loadHistory(direction=null){
-  if(historyBusy)return;
+  if(!canViewAdminData||historyBusy)return;
   if(running){$('history-status').textContent='Đợi quét giá kết thúc rồi bấm So sánh giá để có danh sách ổn định.';return}
   invalidateHistory();if(direction&&!historyKey)return;
   if(!direction){historyRun++;historyProducts.clear();historyCoverage=null;historyState={up:{rows:[],offset:0,more:true,errors:0},down:{rows:[],offset:0,more:true,errors:0}};historyKey=historyScopeKey()}
@@ -36,11 +51,14 @@ async function loadHistory(direction=null){
   }catch(e){if(run===historyRun)$('history-status').textContent='Chưa so sánh được: '+e.message}
   finally{if(run===historyRun){historyBusy=false;$('history-load').disabled=false;for(const d of ['up','down'])renderHistoryDirection(d)}}
 }
-$('history-load').onclick=()=>loadHistory();
-for(const d of ['up','down']){$('history-more-'+d).onclick=()=>loadHistory(d);$('history-'+d).addEventListener('change',e=>{const input=e.target.closest('[data-select-product]');if(input)selectProduct(input.dataset.selectProduct,input.checked)})}
-for(const id of ['history-date','history-sort'])$(id).onchange=invalidateHistory;
+if(canViewAdminData){
+  $('history-load').onclick=()=>loadHistory();
+  for(const d of ['up','down']){$('history-more-'+d).onclick=()=>loadHistory(d);$('history-'+d).addEventListener('change',e=>{const input=e.target.closest('[data-select-product]');if(input)selectProduct(input.dataset.selectProduct,input.checked)})}
+  for(const id of ['history-date','history-sort'])$(id).onchange=invalidateHistory;
+  const historyYesterday=new Date(Date.now()+7*3600000-86400000).toISOString().slice(0,10);
+  $('history-date').value=historyYesterday;
+  $('history-date').max=historyYesterday;
+}
 function showTopDiscounts(limit){$('view').value='all';$('discount-filter').value='discounted';$('result-limit').value=String(limit);chooseSort(metric.startsWith('amount')?'amount':'percent')}
 $('top-discounts-50').onclick=()=>showTopDiscounts(50);$('top-discounts-100').onclick=()=>showTopDiscounts(100);
 $('more-results').onclick=()=>{const next=Math.min(1000,displayLimit()+50);if(![...$('result-limit').options].some(o=>o.value===String(next)))$('result-limit').insertAdjacentHTML('beforeend','<option value="'+next+'">'+next+' sản phẩm</option>');$('result-limit').value=String(next);requestScopeCheck()};
-const historyToday=new Date(Date.now()+7*3600000).toISOString().slice(0,10),historyYesterday=new Date(Date.now()+7*3600000-86400000).toISOString().slice(0,10);
-$('history-date').value=historyYesterday;$('history-date').max=historyYesterday;

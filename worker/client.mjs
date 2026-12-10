@@ -1,6 +1,7 @@
 /* FILTER_FUNCTIONS */
 /* CONTENT_FUNCTIONS */
 const $=id=>document.getElementById(id);
+const canViewAdminData=document.body?.dataset?.radarRole!=='viewer';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('vi-VN').format(Math.round(n))+'₫';
 const pct=n=>new Intl.NumberFormat('vi-VN',{maximumFractionDigits:1}).format(n)+'%';
@@ -142,7 +143,18 @@ async function scanSector(s){
   }catch(e){r.state='Lỗi nguồn';errors.push(s.name+': '+e.message)}scheduleRender(true);
 }
 async function scan(){
-  if(running||sourceSwitchBusy)return;const targets=scanTargets();if(!targets.length){$('status').textContent='Chọn một ngành hàng cần quét trước khi bắt đầu. Không tự quét tất cả.';updateScanTarget();$('sector-filter').scrollIntoView?.({block:'center',behavior:'smooth'});$('sector-filter').focus?.();return}activeScanSector=targets[0].name;scanTargetCount=targets.length;clearTimeout(timer);scanGeneration++;historyRun++;historyKey='';historyBusy=false;historyProducts.clear();for(const d of ['up','down']){$('history-'+d).innerHTML='';$('history-more-'+d).disabled=true}$('history-load').disabled=false;$('history-status').textContent='Quét giá mới đang chạy; so sánh lại sau khi kết thúc.';running=true;scanStarted=new Date().toISOString();finished=null;data=[];errors=[];warnings=[];reports={};stocks.clear();resolvedFamilies.clear();scopeRevision++;clearTimeout(scopeTimer);scopeState=null;
+  if(running||sourceSwitchBusy)return;
+  const targets=scanTargets();
+  if(!targets.length){
+    $('status').textContent='Chọn một ngành hàng cần quét trước khi bắt đầu.';
+    updateScanTarget();
+    $('sector-filter').scrollIntoView?.({block:'center',behavior:'smooth'});
+    $('sector-filter').focus?.();
+    return;
+  }
+  activeScanSector=targets[0].name;scanTargetCount=targets.length;clearTimeout(timer);scanGeneration++;
+  resetCatalogHistory('Quét giá mới đang chạy. So sánh lại sau khi quét xong.');
+  running=true;scanStarted=new Date().toISOString();finished=null;data=[];errors=[];warnings=[];reports={};stocks.clear();resolvedFamilies.clear();scopeRevision++;clearTimeout(scopeTimer);scopeState=null;
   $('refresh').disabled=true;$('refresh').textContent='Đang quét…';$('status').textContent='Đang đọc danh mục và đối chiếu cửa hàng tại Đà Nẵng';$('timestamp').textContent='Bắt đầu '+time(scanStarted);render();
   await pool(targets,2,scanSector);running=false;finished=new Date().toISOString();$('refresh').disabled=false;$('refresh').textContent='Quét ngay';$('status').textContent=errors.length?'Đã kết thúc quét · có phần chưa xác minh':warnings.length?'Đã quét xong · có lưu ý số lượng nguồn':'Đã quét xong · ưu đãi còn hàng tại Đà Nẵng';$('timestamp').textContent='Hoàn tất '+time(finished);updateFacets();requestScopeCheck();
 }
@@ -181,6 +193,12 @@ $('export').onclick=()=>{
   const blob=new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=activeRetailer+'-uu-dai-da-nang-theo-bo-loc-'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 /* COMPOSER_SCRIPT */
+if(!canViewAdminData){
+  for(const node of document.querySelectorAll('[data-radar-admin-only]'))node.remove();
+  const productsPane=$('new-products-pane');
+  productsPane.removeAttribute('role');
+  productsPane.removeAttribute('aria-labelledby');
+}
 if(isLocal)for(const link of document.querySelectorAll('a[href="/download/radar-windows.zip"]'))link.hidden=true;
 try{
   const config=await get('/api/config');sectors=config.sectors;scanGroups=config.scanGroups||[];

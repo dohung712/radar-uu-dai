@@ -10,9 +10,45 @@ try{
  const setup=await call('/auth/setup',{method:'POST',data:{password:'Fixture-only-setup-1234'},owner:true});assert.equal(setup.status,200);const admin=setup.headers.get('set-cookie').split(';')[0];
  const me=await (await call('/auth/me',{cookie:admin})).json();const invite=await (await call('/auth/admin/invite',{method:'POST',cookie:admin,csrf:me.csrf,data:{email:'viewer@example.com'}})).json();
  const token=new URLSearchParams(new URL(invite.link).hash.slice(1)).get('token');const activated=await call('/auth/activate',{method:'POST',data:{token,password:'Fixture-only-viewer-1234'}});const viewer=activated.headers.get('set-cookie').split(';')[0];
- const page=await call('/',{cookie:viewer});assert.equal(page.status,200);const html=await page.text();assert(html.includes('viewer@example.com'));assert(!html.includes('Quản trị quyền email'));assert(html.includes('id="share-poster"'));assert.equal(page.headers.get('cache-control'),'no-store');
- assert.equal((await call('/api/config',{cookie:viewer})).status,200);assert.equal((await call('/api/used/config',{cookie:viewer})).status,200);assert.equal((await (await call('/api/config?retailer=dmx',{cookie:viewer})).json()).sectors.length,30);assert.equal((await call('/download/radar-windows.zip',{cookie:viewer})).status,403);assert.equal((await call('/admin',{cookie:viewer})).status,403);
- const adminPage=await (await call('/',{cookie:admin})).text();assert(adminPage.includes('Quản trị quyền email'));
+ const page=await call('/',{cookie:viewer});assert.equal(page.status,200);const html=await page.text();assert(html.includes('viewer@example.com'));assert(!html.includes('Quản trị Radar'));assert(html.includes('id="share-poster"'));assert.equal(page.headers.get('cache-control'),'no-store');
+ assert(html.includes('<body data-radar-role="viewer">'));
+ assert.equal((await call('/api/config',{cookie:viewer})).status,200);assert.equal((await (await call('/api/config?retailer=dmx',{cookie:viewer})).json()).sectors.length,30);assert.equal((await call('/download/radar-windows.zip',{cookie:viewer})).status,403);assert.equal((await call('/admin',{cookie:viewer})).status,403);
+ for(const path of ['/api/used/config','/api/used/compare','/api/price-history','/auth/admin/daily-scan','/auth/admin/daily-scan/changes']){
+   assert.equal((await call(path,{cookie:viewer})).status,403);
+   assert.equal((await call(path)).status,401);
+ }
+ assert.equal((await call('/api/used/config',{cookie:admin})).status,200);
+ assert.deepEqual(await (await call('/auth/admin/daily-scan',{cookie:admin})).json(),{runs:[]});
+ const mcpCall=async(email,method,params)=>worker.fetch(new Request(origin+'/mcp',{method:'POST',headers:{
+   'Content-Type':'application/json',...(email?{'oai-authenticated-user-id':'identity-fixture','oai-authenticated-user-email':email}:{})
+ },body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})}),env,{});
+ const tools=await (await mcpCall(null,'tools/list')).json();
+ assert.equal(tools.result.tools[0].name,'radar_daily_scan');
+ const action={name:'radar_daily_scan',arguments:{action:'status'}};
+ assert.equal((await mcpCall(null,'tools/call',action)).status,403);
+ assert.equal((await mcpCall('viewer@example.com','tools/call',action)).status,403);
+ const serviceStatus=await (await mcpCall('dohung712@gmail.com','tools/call',action)).json();
+ assert.deepEqual(JSON.parse(serviceStatus.result.content[0].text),{status:'not_started',terminal:false});
+ // A second staff click must read upstream again even while the normal cache is hot.
+ const realFetch=globalThis.fetch;
+ let upstreamCalls=0;
+ try{
+   globalThis.fetch=async()=>{
+     upstreamCalls++;
+     const price=8000000-upstreamCalls*100000;
+     return Response.json({code:0,data:{products:[
+       {productCode:'9998765432111',name:'Fixture',url:'fixture',productPrices:[{scenario:0,isCanBuy:true,price,sysPrice:10000000}]}
+     ],totalProduct:1,remainingQuantity:0}});
+   };
+   const catalog='/api/catalog?retailer=tgdd&sector=dtdd';
+   const first=await (await call(catalog,{cookie:viewer})).json();
+   const second=await (await call(catalog,{cookie:viewer})).json();
+   assert.equal(upstreamCalls,2);
+   assert.equal(first.products[0].original,10000000);
+   assert.equal(second.products[0].price,7800000);
+   assert.equal(DB.sqlite.prepare('SELECT COUNT(*) AS n FROM radar_prices').get().n,0);
+ }finally{globalThis.fetch=realFetch}
+ const adminPage=await (await call('/',{cookie:admin})).text();assert(adminPage.includes('Quản trị Radar'));
  await call('/auth/admin/revoke',{method:'POST',cookie:admin,csrf:me.csrf,data:{email:'viewer@example.com'}});assert.equal((await call('/api/config',{cookie:viewer})).status,401);
  // The login/invite UI is valid module JavaScript, and there is no public registration endpoint.
  const portal=fs.readFileSync('worker/access-ui.html','utf8');const script=portal.match(/<script type="module">([\s\S]*?)<\/script>/)[1];

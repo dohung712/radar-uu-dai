@@ -194,5 +194,5 @@ export async function accessGate(request,env,html){
 }
 export function accessAppHeader(user){
   const email=user.email.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  return '<div style="padding:12px 18px;background:#e9f0fb;display:flex;gap:14px;flex-wrap:wrap;font:14px system-ui"><span>Đã đăng nhập: '+email+'</span><a href="/account">Tài khoản / Đăng xuất</a>'+(user.role==='admin'?'<a href="/admin">Quản trị quyền email</a>':'')+'</div>';
+  return '<div style="padding:12px 18px;background:#e9f0fb;display:flex;gap:14px;flex-wrap:wrap;font:14px system-ui"><span>Đã đăng nhập: '+email+'</span><a href="/account">Tài khoản / Đăng xuất</a>'+(user.role==='admin'?'<a href="/admin">Quản trị Radar</a>':'')+'</div>';
 }

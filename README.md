@@ -119,6 +119,12 @@ Chỉ chứa mã nguồn, kiểm thử và hướng dẫn. Không chứa tài kh
 
 Giao diện chia ba bước: **1. Quét giá**, **2. Lọc và chọn sản phẩm**, **3. Tạo và xuất**. Mở từng bước từ thanh đầu trang. Ở bước 1, chọn nguồn và ngành để quét ngành đó. Ở bước 2, dùng nhóm hàng, hãng hoặc model để lọc kết quả, rồi chọn sản phẩm. Bước 3 có tạo nội dung, xuất ảnh và CSV. Cách này áp dụng cho cả TGDD và DMX.
 
+## Vận hành bản web
+
+- Nhân viên đăng nhập bằng email đã được duyệt và bấm **Quét** cho ngành cần xem. Lượt quét đọc lại giá hiện tại từ nguồn. Bảng vẫn có giá gốc gạch ngang, giá bán và mức giảm. Máy cũ và đối chiếu theo ngày dành cho quản trị.
+- Quản trị vào **Quản trị Radar → Kết quả quét 06:00**, chọn ngày, nguồn và **Giá đã ghi nhận** hoặc **Giá tăng hoặc giảm**. Bảng đối chiếu chỉ ghép đúng mã hàng, hoặc đúng máy cũ, giữa hai lượt theo ngày. Ngày đầu vẫn xem được giá đã ghi nhận.
+- Lịch Sites chạy trên web mỗi ngày lúc 06:00 theo giờ Việt Nam, qua công cụ Site `radar_daily_scan`. Lượt sáng đọc tất cả ngành hàng Radar hỗ trợ của TGDĐ, ĐMX và danh mục máy cũ ĐMX. Dữ liệu quét sáng lưu trong cơ sở dữ liệu của web và giữ 30 ngày. Trang quản trị chỉ rõ trạng thái đang chạy, hoàn tất hoặc đọc chưa đủ, cùng các lỗi nguồn. Tồn hàng mới vẫn kiểm tra bằng nút Quét trước khi tư vấn.
+
 ## Tài khoản mới và mật khẩu mặc định
 
 Quản trị mở /admin, nhập email và bấm **Cấp quyền tài khoản**. Email mới được đăng nhập ngay bằng mật khẩu **123456**, quyền viewer; mật khẩu được lưu dạng hash với salt riêng. Email đang chờ kích hoạt hoặc đã thu hồi có nút **Cấp quyền · mật khẩu 123456**. Email đã active được giữ mật khẩu khi cấp lại qua biểu mẫu, không bị đặt lại ngoài ý muốn. Người dùng mở **Tài khoản → Đổi mật khẩu**, xác nhận mật khẩu hiện tại và tự chọn mật khẩu mới không trống, tối đa 128 ký tự, không yêu cầu độ dài 12 hoặc quy tắc chữ/số/ký hiệu. Đổi mật khẩu đăng xuất phiên cũ. Quên mật khẩu: quản trị tạo liên kết đặt lại riêng, có hạn 24 giờ. Tool không gửi email tự động.
