@@ -24,10 +24,26 @@ try{
  const viewerMe=(await call('/auth/me',{cookie:viewer})).json;assert.equal(viewerMe.user.role,'viewer');assert.equal((await call('/api/config',{cookie:viewer})).user.email,'alice@example.com');
  assert.equal((await call('/auth/admin/users',{cookie:viewer})).status,403);
  assert.equal((await call('/auth/admin/invite',{method:'POST',cookie:viewer,csrf:viewerMe.csrf,body:{email:'other@example.com'}})).status,403);
- const users=(await call('/auth/admin/users',{cookie:admin})).json.users;assert.equal(users.length,2);assert(users.every(u=>!('password_hash' in u)&&!('salt' in u)));
+ // New grants log in immediately using the configured default password.
+ const granted=await call('/auth/admin/grant',{method:'POST',cookie:admin,csrf,body:{email:'NEW@example.com'}});assert.equal(granted.status,200);assert.equal(granted.json.mode,'default');assert.equal(granted.json.defaultPassword,'123456');
+ const freshLogin=await call('/auth/login',{method:'POST',body:{email:'new@example.com',password:'123456'},ip:'new-user'});assert.equal(freshLogin.status,200);const freshMe=(await call('/auth/me',{cookie:freshLogin.cookie})).json;
+ assert.equal((await call('/auth/admin/grant',{method:'POST',cookie:freshLogin.cookie,csrf:freshMe.csrf,body:{email:'nobody@example.com'}})).status,403);
+ assert.equal((await call('/auth/password',{method:'POST',cookie:freshLogin.cookie,csrf:freshMe.csrf,body:{currentPassword:'123456',password:''}})).status,400);
+ const custom=await call('/auth/password',{method:'POST',cookie:freshLogin.cookie,csrf:freshMe.csrf,body:{currentPassword:'123456',password:'a'}});assert.equal(custom.status,200);assert.equal((await call('/api/config',{cookie:freshLogin.cookie})).status,401);
+ assert.equal((await call('/auth/login',{method:'POST',body:{email:'new@example.com',password:'123456'},ip:'new-user'})).status,401);
+ assert.equal((await call('/auth/login',{method:'POST',body:{email:'new@example.com',password:'a'},ip:'new-user'})).status,200);
+ assert.equal((await call('/auth/admin/grant',{method:'POST',cookie:admin,csrf,body:{email:'new@example.com'}})).json.mode,'existing');
+ assert.equal((await call('/auth/login',{method:'POST',body:{email:'new@example.com',password:'a'},ip:'new-user'})).status,200);
+ assert.equal(DB.sqlite.prepare('SELECT status FROM radar_users WHERE email=?').get('new@example.com').status,'active');
+ const users=(await call('/auth/admin/users',{cookie:admin})).json.users;assert.equal(users.length,3);assert(users.every(u=>!('password_hash' in u)&&!('salt' in u)));
  assert.equal((await call('/auth/admin/revoke',{method:'POST',cookie:admin,csrf,body:{email:ACCESS_ADMIN}})).status,400);
  assert.equal((await call('/auth/admin/revoke',{method:'POST',cookie:admin,csrf,body:{email:'alice@example.com'}})).status,200);
  assert.equal((await call('/api/config',{cookie:viewer})).status,401);assert.equal((await call('/auth/login',{method:'POST',body:{email:'alice@example.com',password}})).status,401);
+ // A previously pending email can be granted the default password by the admin.
+ const pending=await call('/auth/admin/invite',{method:'POST',cookie:admin,csrf,body:{email:'pending@example.com'}});const oldToken=new URLSearchParams(new URL(pending.json.link).hash.slice(1)).get('token');
+ assert.equal((await call('/auth/admin/grant',{method:'POST',cookie:admin,csrf,body:{email:'pending@example.com'}})).json.mode,'default');
+ assert.equal((await call('/auth/login',{method:'POST',body:{email:'pending@example.com',password:'123456'},ip:'pending-user'})).status,200);
+ assert.equal((await call('/auth/activate',{method:'POST',body:{token:oldToken,password}})).status,400);
  const one=await call('/auth/admin/invite',{method:'POST',cookie:admin,csrf,body:{email:'bob@example.com'}}),two=await call('/auth/admin/invite',{method:'POST',cookie:admin,csrf,body:{email:'bob@example.com'}});
  const tokenOf=r=>new URLSearchParams(new URL(r.json.link).hash.slice(1)).get('token');
  assert.equal((await call('/auth/activate',{method:'POST',body:{token:tokenOf(one),password}})).status,400);

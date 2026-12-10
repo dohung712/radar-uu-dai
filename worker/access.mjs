@@ -7,7 +7,7 @@ function accessRandom(){return Array.from(crypto.getRandomValues(new Uint8Array(
 export async function accessDigest(value){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',accessEncode.encode(value))),v=>v.toString(16).padStart(2,'0')).join('')}
 function accessEqual(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0}
 export async function accessHash(password,salt,pepper){
-  if(typeof password!=='string'||password.length<12||password.length>128)throw Object.assign(Error('Mật khẩu cần từ 12 đến 128 ký tự.'),{status:400});
+  if(typeof password!=='string'||password.length<1||password.length>128)throw Object.assign(Error('Mật khẩu không được để trống và tối đa 128 ký tự.'),{status:400});
   if(!pepper||pepper.length<32)throw Error('Access secret is unavailable');
   // Workers WebCrypto caps PBKDF2 at 100000 iterations. A separate server HMAC pepper protects a DB-only leak.
   const key=await crypto.subtle.importKey('raw',accessEncode.encode(password),'PBKDF2',false,['deriveBits']);
@@ -101,6 +101,17 @@ export async function accessGate(request,env,html){
       if(path.startsWith('/auth/admin/')){
         if(session.role!=='admin'||session.email!==ACCESS_ADMIN)accessFail('Chỉ quản trị được cấp hoặc thu hồi quyền.',403);
         const email=accessEmail(body.email);if(email===ACCESS_ADMIN)accessFail('Không thể thay đổi quyền của quản trị chính.',400);
+        if(path==='/auth/admin/grant'){
+          const existing=await env.DB.prepare('SELECT status FROM radar_users WHERE email=?').bind(email).first();
+          if(existing?.status==='active')return {response:accessJson({ok:true,email,mode:'existing',loginUrl:url.origin+'/login'})};
+          const salt=accessRandom(),passwordHash=await accessHash('123456',salt,env.RADAR_ACCESS_PEPPER),now=Date.now();
+          const granted=await env.DB.batch([
+            env.DB.prepare('INSERT INTO radar_users(email,role,status,password_hash,salt,created_at,updated_at) VALUES(?,\'viewer\',\'active\',?,?,?,?) ON CONFLICT(email) DO UPDATE SET status=\'active\',password_hash=excluded.password_hash,salt=excluded.salt,invite_hash=NULL,updated_at=excluded.updated_at WHERE radar_users.status!=\'active\'').bind(email,passwordHash,salt,now,now),
+            env.DB.prepare('DELETE FROM radar_sessions WHERE email=? AND EXISTS(SELECT 1 FROM radar_users WHERE email=? AND salt=?)').bind(email,email,salt),env.DB.prepare('DELETE FROM radar_invites WHERE email=? AND EXISTS(SELECT 1 FROM radar_users WHERE email=? AND salt=?)').bind(email,email,salt)
+          ]);
+          if(granted[0].meta.changes!==1)return {response:accessJson({ok:true,email,mode:'existing',loginUrl:url.origin+'/login'})};
+          return {response:accessJson({ok:true,email,mode:'default',defaultPassword:'123456',loginUrl:url.origin+'/login'})};
+        }
         if(path==='/auth/admin/invite'){
           const token=accessRandom(),hash=await accessDigest(token),now=Date.now(),expiresAt=now+86400000;
           await env.DB.batch([

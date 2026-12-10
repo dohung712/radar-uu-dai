@@ -118,3 +118,7 @@ Chỉ chứa mã nguồn, kiểm thử và hướng dẫn. Không chứa tài kh
 ## Quét nhanh theo ngành hàng
 
 Chọn **Nguồn giá → Ngành hàng cần quét → Quét: [tên ngành]**. Mỗi lượt quét toàn bộ ngành đã chọn, không quét các ngành khác. Chưa chọn một ngành cụ thể thì nút quét khóa. Ô ngành được đánh dấu và nút quét đặt ngay bên dưới, có lối tắt đầu trang trên điện thoại/laptop. **Nhóm hàng, hãng và model chỉ lọc kết quả**, không bắt buộc để quét và không thu hẹp danh mục được đọc của ngành. Cách này áp dụng cho cả TGDD và DMX.
+
+## Tài khoản mới và mật khẩu mặc định
+
+Quản trị mở /admin, nhập email và bấm **Cấp quyền tài khoản**. Email mới được đăng nhập ngay bằng mật khẩu **123456**, quyền viewer; mật khẩu được lưu dạng hash với salt riêng. Email đang chờ kích hoạt hoặc đã thu hồi có nút **Cấp quyền · mật khẩu 123456**. Email đã active được giữ mật khẩu khi cấp lại qua biểu mẫu, không bị đặt lại ngoài ý muốn. Người dùng mở **Tài khoản → Đổi mật khẩu**, xác nhận mật khẩu hiện tại và tự chọn mật khẩu mới không trống, tối đa 128 ký tự, không yêu cầu độ dài 12 hoặc quy tắc chữ/số/ký hiệu. Đổi mật khẩu đăng xuất phiên cũ. Quên mật khẩu: quản trị tạo liên kết đặt lại riêng, có hạn 24 giờ. Tool không gửi email tự động.
