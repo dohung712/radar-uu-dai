@@ -13,3 +13,8 @@ assets/
 *.pid
 .DS_Store
 Thumbs.db
+
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

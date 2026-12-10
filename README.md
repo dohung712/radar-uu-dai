@@ -98,3 +98,11 @@ Chạy ở chế độ hiện log trong terminal: `node scripts/dev.mjs` sau khi
 ## Nội dung kho chia sẻ
 
 Chỉ chứa mã nguồn, kiểm thử và hướng dẫn. Không chứa tài khoản, token, lịch sử Git của bản Sites, file cấu hình Sites, dữ liệu xuất của người dùng, nhật ký máy hoặc bộ Node.js cài riêng. Thư mục `runtime/`, `logs/`, `dist/` và `.env` được bỏ qua bằng `.gitignore`.
+
+## Xếp hạng và lịch sử giá
+
+- Nút **Top 50 giảm giá / Top 100 giảm giá** giữ bộ lọc hãng, nhóm hàng; chỉ xét giá bán thông thường có giảm so với giá gốc và xác nhận tồn Đà Nẵng. **Xem / dò thêm 50** nâng số kết quả (tối đa 1.000), chọn tối đa 30 sản phẩm mỗi lượt tạo ảnh/nội dung.
+- **Biến động giá bán theo ngày** mặc định so với hôm qua, 50 tăng và 50 giảm theo số tiền hoặc phần trăm; dùng bộ lọc ngành, nhóm, hãng. Bấm so sánh sau khi quét, hoặc chọn ngày cụ thể trước hôm nay. Mỗi chiều có nút dò thêm 50; mỗi lượt kiểm tra tối đa 200 ứng viên/chiều. Số lượng thực tế tùy dữ liệu và tồn được xác nhận.
+- Lưu giá bán cuối cùng ghi nhận trong từng ngày theo múi giờ Việt Nam, cùng mã sản phẩm. Không lấy giá gốc làm giá hôm qua, không coi thiếu bản ghi là 0, không suy đoán hay truy hồi lịch sử trước khi cài. Phạm vi so sánh là những nhóm/ngành đã quét; không tự quét nền.
+- Bản web dùng D1 (migration drizzle/0001_price_history.sql), chia sẻ lịch sử giữa các thiết bị được cấp quyền. Bản độc lập dùng SQLite tại data/price-history.sqlite trên từng laptop, giữ sau khi đóng/mở; không tự đồng bộ với web. Không gửi file dữ liệu kèm mã nguồn hoặc bản đóng gói.
+- Hôm nay phải có giá đã lưu và ngày đối chiếu phải có bản ghi cùng mã. Lần quét dùng bộ đệm tối đa 2 phút; lịch sử giữ đúng giờ đọc nguồn. Lỗi lưu lịch sử được báo riêng, không che giá đọc thành công. Giá hiện tại trong bảng là giá hôm nay đã ghi nhận, có giờ đọc; muốn mới hơn hãy quét lại.

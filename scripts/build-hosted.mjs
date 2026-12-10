@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 fs.mkdirSync('dist/server',{recursive:true});fs.mkdirSync('dist/.openai',{recursive:true});
 const core=fs.readFileSync('worker/scan-groups.mjs','utf8').replaceAll('export ','')+'\n'+fs.readFileSync('worker/core.mjs','utf8').replace("import {SCAN_GROUPS} from './scan-groups.mjs';",'').replaceAll('export ','')+'\n'+fs.readFileSync('worker/product-image.mjs','utf8').replaceAll('export ','')+'\n'+fs.readFileSync('worker/access.mjs','utf8').replaceAll('export ','');
+const historyCore=fs.readFileSync('worker/history.mjs','utf8').replace("import {api} from './core.mjs';",'').replaceAll('export ','');
 const filters=fs.readFileSync('worker/filters.mjs','utf8').replaceAll('export ','');
 const content=fs.readFileSync('worker/content.mjs','utf8').replaceAll('export ','');
-const composer=fs.readFileSync('worker/composer.mjs','utf8')+'\n'+fs.readFileSync('worker/poster.mjs','utf8');
+const composer=fs.readFileSync('worker/composer.mjs','utf8')+'\n'+fs.readFileSync('worker/poster.mjs','utf8')+'\n'+fs.readFileSync('worker/history-client.mjs','utf8');
 const client=fs.readFileSync('worker/client.mjs','utf8').replace('/* FILTER_FUNCTIONS */',filters).replace('/* CONTENT_FUNCTIONS */',content).replace('/* COMPOSER_SCRIPT */',composer);
 const html=fs.readFileSync('worker/ui.html','utf8').replace('/* CLIENT_SCRIPT */',client),accessHtml=fs.readFileSync('worker/access-ui.html','utf8');
 const zipPath='assets/radar-windows.zip',zip=fs.existsSync(zipPath)?fs.readFileSync(zipPath).toString('base64'):'';
-fs.writeFileSync('dist/server/index.js',core+'\nconst HTML='+JSON.stringify(html)+';\nconst ACCESS_HTML='+JSON.stringify(accessHtml)+';\nconst WINDOWS_ZIP='+JSON.stringify(zip)+`;\n
+fs.writeFileSync('dist/server/index.js',core+'\n'+historyCore+'\nconst HTML='+JSON.stringify(html)+';\nconst ACCESS_HTML='+JSON.stringify(accessHtml)+';\nconst WINDOWS_ZIP='+JSON.stringify(zip)+`;\n
 export default {async fetch(request,env={},ctx={}){
   const url=new URL(request.url);let viewer=null;
   if(env.ACCESS_AUTH_REQUIRED!=='0'){
@@ -20,7 +21,7 @@ export default {async fetch(request,env={},ctx={}){
     const bytes=Uint8Array.from(atob(WINDOWS_ZIP),c=>c.charCodeAt(0));return new Response(bytes,{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename=Radar-uu-dai-Da-Nang.zip','Cache-Control':'no-store'}});
   }
   if(url.pathname==='/product-image')return productImage(url);
-  if(url.pathname.startsWith('/api/')){try{return Response.json(await api(url,ctx),{headers:{'Cache-Control':'no-store'}})}catch(e){return Response.json({error:e.message},{status:502,headers:{'Cache-Control':'no-store'}})}}
+  if(url.pathname.startsWith('/api/')){try{return Response.json(await radarApi(url,ctx,env),{headers:{'Cache-Control':'no-store'}})}catch(e){return Response.json({error:e.message},{status:502,headers:{'Cache-Control':'no-store'}})}}
   if(url.pathname!=='/')return new Response('Not found',{status:404});
   const page=viewer?HTML.replace('<body>','<body>'+accessAppHeader(viewer)).replaceAll('<a class="btn" href="/download/radar-windows.zip" download>','<a class="btn" href="/download/radar-windows.zip" download '+(viewer.role==='admin'?'':'hidden')+'>'):HTML;
   return new Response(page,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':viewer?'no-store':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});

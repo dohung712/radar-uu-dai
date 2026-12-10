@@ -13,7 +13,7 @@ const displayedProducts=new Map(),displayedStocks=new Map();
 const resolvedFamilies=new Map();
 const compare=(a,b,m=metric)=>compareProducts(a,b,m);
 const MAX_SELECTED_PRODUCTS=30;
-function displayLimit(){const n=Number($('result-limit').value);return [10,20,30].includes(n)?n:20}
+function displayLimit(){const n=Number($('result-limit').value);return Number.isInteger(n)&&n>=10&&n<=1000?n:20}
 function scope(){return {sector,group:$('group').value,brand:$('brand').value,model:$('model').value,query:$('search').value,discount:$('discount-filter').value||'all'}}
 function filtered(){return filterProducts(data,scope())}
 function confirmed(ps=data){return ps.filter(p=>stocks.get(p.code)?.stores?.length)}
@@ -26,6 +26,7 @@ function updateFacets(){const f=facetOptions(data,scope()),preset=scanGroups.fil
 function reportHtml(){return sectors.map(s=>{let r=reports[s.id]||{};return '<tr><td>'+esc(s.name)+(r.groupLabel?'<br><small>'+esc(r.groupLabel)+'</small>':'')+'</td><td>'+new Intl.NumberFormat('vi-VN').format(r.scanned||0)+' / '+(r.total??'—')+'</td><td>'+(r.discounted??'—')+'</td><td class="'+(r.state==='Hoàn tất'?'ok':'pending')+'">'+esc(r.state||'Chờ quét')+'</td></tr>'}).join('')}
 function scheduleRender(force=false){if(!force&&Date.now()-lastRender<700)return;lastRender=Date.now();render()}
 function render(){
+  invalidateHistory();
   const candidates=unique(filtered()),list=unique(confirmed(filtered())).sort((a,b)=>compare(a,b));
   $('scanned').textContent=new Intl.NumberFormat('vi-VN').format(Object.values(reports).reduce((n,r)=>n+(r.scanned||0),0));
   $('confirmed').textContent=list.length;
@@ -65,7 +66,7 @@ function render(){
   $('scope-summary').textContent=prefix+' · Tìm và sắp xếp trên toàn bộ '+unique(data).length+' sản phẩm đã tải (có và không giảm giá), không chỉ 20 dòng. '+candidates.length+' phù hợp · '+list.length+' đã xác nhận còn hàng · hiển thị '+Math.min(list.length,displayLimit())+(view==='all'?' dòng đầu. ':' dòng mỗi nhóm. ')+state;
   $('scope-summary').classList.toggle('pending',!!scopeState?.pending);
   $('export').disabled=!!scopeState?.pending||!list.length;
-  updateScanTarget();renderSelection();renderContentControls();
+  $('more-results').disabled=running||!!scopeState?.pending||displayLimit()>=1000;updateScanTarget();renderSelection();renderContentControls();
 }
 function productTable(ps){
  if(!ps.length)return '';
@@ -130,7 +131,7 @@ async function scanSector(s){
     r.total=0;r.countMismatch=false;
     for(const segment of s.segments||[{group:'',path:''}]){
       page=0;let segmentScanned=0,segmentTotal=0;
-      for(;;){let j=await get('/api/catalog?sector='+s.id+'&page='+page+(segment.group?'&group='+encodeURIComponent(segment.group)+'&path='+encodeURIComponent(segment.path):''));r.scanned+=j.scanned;segmentScanned+=j.scanned;segmentTotal=j.total;candidates.push(...j.products.map(p=>({...p,priceCheckedAt:j.checkedAt})));r.discounted=unique(candidates).filter(p=>p.amount>0).length;scheduleRender();if(j.remaining<=0)break;if(!j.scanned)throw Error('Phân trang dừng trước khi đọc hết danh mục');if(++page>100)throw Error('Chưa đọc đủ dữ liệu trong giới hạn phân trang')}
+      for(;;){let j=await get('/api/catalog?sector='+s.id+'&page='+page+(segment.group?'&group='+encodeURIComponent(segment.group)+'&path='+encodeURIComponent(segment.path):''));if(j.historyWarning&&!warnings.includes(j.historyWarning))warnings.push(j.historyWarning);r.scanned+=j.scanned;segmentScanned+=j.scanned;segmentTotal=j.total;candidates.push(...j.products.map(p=>({...p,priceCheckedAt:j.checkedAt})));r.discounted=unique(candidates).filter(p=>p.amount>0).length;scheduleRender();if(j.remaining<=0)break;if(!j.scanned)throw Error('Phân trang dừng trước khi đọc hết danh mục');if(++page>100)throw Error('Chưa đọc đủ dữ liệu trong giới hạn phân trang')}
       r.total+=segmentTotal;if(segmentScanned!==segmentTotal)r.countMismatch=true;
     }
     if(r.countMismatch)warnings.push(s.name+': nguồn công bố '+r.total+' nhưng trả '+r.scanned+' sản phẩm khi đã hết trang');
@@ -138,7 +139,7 @@ async function scanSector(s){
   }catch(e){r.state='Lỗi nguồn';errors.push(s.name+': '+e.message)}scheduleRender(true);
 }
 async function scan(){
-  if(running)return;const targets=scanTargets();if(!targets.length){$('status').textContent='Nhóm này chưa có danh mục quét riêng; hãy chọn ngành và quét ngành đó.';return}scanTargetCount=targets.length;clearTimeout(timer);scanGeneration++;running=true;scanStarted=new Date().toISOString();finished=null;data=[];errors=[];warnings=[];reports={};stocks.clear();resolvedFamilies.clear();scopeRevision++;clearTimeout(scopeTimer);scopeState=null;
+  if(running)return;const targets=scanTargets();if(!targets.length){$('status').textContent='Nhóm này chưa có danh mục quét riêng; hãy chọn ngành và quét ngành đó.';return}scanTargetCount=targets.length;clearTimeout(timer);scanGeneration++;historyRun++;historyKey='';historyBusy=false;historyProducts.clear();for(const d of ['up','down']){$('history-'+d).innerHTML='';$('history-more-'+d).disabled=true}$('history-load').disabled=false;$('history-status').textContent='Quét giá mới đang chạy; so sánh lại sau khi kết thúc.';running=true;scanStarted=new Date().toISOString();finished=null;data=[];errors=[];warnings=[];reports={};stocks.clear();resolvedFamilies.clear();scopeRevision++;clearTimeout(scopeTimer);scopeState=null;
   $('refresh').disabled=true;$('refresh').textContent='Đang quét…';$('status').textContent='Đang đọc danh mục và đối chiếu cửa hàng tại Đà Nẵng';$('timestamp').textContent='Bắt đầu '+time(scanStarted);render();
   await pool(targets,2,scanSector);running=false;finished=new Date().toISOString();$('refresh').disabled=false;$('refresh').textContent='Quét ngay';$('status').textContent=errors.length?'Đã kết thúc quét · có phần chưa xác minh':warnings.length?'Đã quét xong · có lưu ý số lượng nguồn':'Đã quét xong · ưu đãi còn hàng tại Đà Nẵng';$('timestamp').textContent='Hoàn tất '+time(finished);updateFacets();requestScopeCheck();
 }

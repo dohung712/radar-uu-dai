@@ -72,8 +72,8 @@ async function createContent(){
 function openComposer(){if(!selectedProducts.size)return;$('content-dialog').showModal();renderSelection();createContent()}
 function selectProduct(code,checked){
   if(checked){if(selectedProducts.size>=MAX_SELECTED_PRODUCTS&&!selectedProducts.has(code)){render();$('selection-feedback').textContent='Mỗi lần tạo tối đa 30 sản phẩm. Bỏ bớt lựa chọn trước khi thêm.';return}
-    const p=filtered().find(p=>p.code===code)||displayedProducts.get(code),st=stocks.get(code)||displayedStocks.get(code);
-    if(!p||!filterProducts([p],scope()).length||!st?.stores?.length){render();return}selectedProducts.set(code,{...p});
+    const p=historyProducts.get(code)||filtered().find(p=>p.code===code)||displayedProducts.get(code),st=stocks.get(code)||displayedStocks.get(code);
+    if(!p||(!historyProducts.has(code)&&!filterProducts([p],scope()).length)||!st?.stores?.length){render();return}selectedProducts.set(code,{...p});
   }else{selectedProducts.delete(code);selectionProblems.delete(code)}
   $('selection-feedback').textContent='';selectionChanged();render();
 }

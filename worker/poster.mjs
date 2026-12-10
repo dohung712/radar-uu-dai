@@ -204,7 +204,7 @@ async function createPoster(){
   drawPoster();
 }
 $('open-poster').onclick=()=>{if(!selectedProducts.size)return;$('poster-dialog').showModal();createPoster()};
-$('open-list-poster').onclick=()=>{if(!selectedProducts.size)return;$('poster-layout').value='list-'+displayLimit();$('poster-dialog').showModal();createPoster()};
+$('open-list-poster').onclick=()=>{if(!selectedProducts.size)return;$('poster-layout').value='list-'+Math.min(30,displayLimit());$('poster-dialog').showModal();createPoster()};
 $('refresh-poster').onclick=createPoster;
 $('close-poster').onclick=()=>$('poster-dialog').close();
 $('poster-dialog').onclick=e=>{if(e.target===$('poster-dialog'))$('poster-dialog').close()};
