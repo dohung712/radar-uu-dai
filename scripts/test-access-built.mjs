@@ -24,11 +24,38 @@ try{
  },body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})}),env,{});
  const tools=await (await mcpCall(null,'tools/list')).json();
  assert.equal(tools.result.tools[0].name,'radar_daily_scan');
+ assert.deepEqual(tools.result.tools[0].inputSchema.properties.slot.enum,['06:00','21:10']);
  const action={name:'radar_daily_scan',arguments:{action:'status'}};
  assert.equal((await mcpCall(null,'tools/call',action)).status,403);
  assert.equal((await mcpCall('viewer@example.com','tools/call',action)).status,403);
  const serviceStatus=await (await mcpCall('dohung712@gmail.com','tools/call',action)).json();
  assert.deepEqual(JSON.parse(serviceStatus.result.content[0].text),{status:'not_started',terminal:false});
+ const eveningStatus={name:'radar_daily_scan',arguments:{action:'status',slot:'21:10',date:'2026-12-10'}};
+ const knownSlot=await (await mcpCall('dohung712@gmail.com','tools/call',eveningStatus)).json();
+ assert.deepEqual(JSON.parse(knownSlot.result.content[0].text),{status:'not_started',terminal:false});
+ const invalidSlot={name:'radar_daily_scan',arguments:{action:'advance',slot:'22:10'}};
+ const deniedSlot=await (await mcpCall('dohung712@gmail.com','tools/call',invalidSlot)).json();
+ assert.equal(deniedSlot.error.code,-32602);
+ const fetchBeforeSlotTest=globalThis.fetch;
+ const realNow=Date.now;
+ try{
+   globalThis.fetch=async url=>Response.json({code:0,data:String(url).includes('used-product')
+     ?{items:[],remain:0,total:0}
+     :{products:[],totalProduct:0,remainingQuantity:0}});
+   for(const slot of ['06:00','21:10']){
+     Date.now=()=>Date.parse('2026-12-10T'+slot+':25+07:00');
+     const params={name:'radar_daily_scan',arguments:{action:'advance',slot,date:'2026-12-10'}};
+     const reply=await (await mcpCall('dohung712@gmail.com','tools/call',params)).json();
+     const saved=JSON.parse(reply.result.content[0].text);
+     assert.equal(saved.slot,slot);
+     assert.equal(saved.id,'daily-2026-12-10-'+slot.replace(':',''));
+   }
+ }finally{
+   Date.now=realNow;
+   globalThis.fetch=fetchBeforeSlotTest;
+ }
+ const savedSlots=await (await call('/auth/admin/daily-scan',{cookie:admin})).json();
+ assert.deepEqual(savedSlots.runs.map(r=>r.slot),['21:10','06:00']);
  // A second staff click must read upstream again even while the normal cache is hot.
  const realFetch=globalThis.fetch;
  let upstreamCalls=0;

@@ -122,8 +122,9 @@ Giao diện chia ba bước: **1. Quét giá**, **2. Lọc và chọn sản ph�
 ## Vận hành bản web
 
 - Nhân viên đăng nhập bằng email đã được duyệt và bấm **Quét** cho ngành cần xem. Lượt quét đọc lại giá hiện tại từ nguồn. Bảng vẫn có giá gốc gạch ngang, giá bán và mức giảm. Máy cũ và đối chiếu theo ngày dành cho quản trị.
-- Quản trị vào **Quản trị Radar → Kết quả quét 06:00**, chọn ngày, nguồn và **Giá đã ghi nhận** hoặc **Giá tăng hoặc giảm**. Bảng đối chiếu chỉ ghép đúng mã hàng, hoặc đúng máy cũ, giữa hai lượt theo ngày. Ngày đầu vẫn xem được giá đã ghi nhận.
-- Lịch Sites chạy trên web mỗi ngày lúc 06:00 theo giờ Việt Nam, qua công cụ Site `radar_daily_scan`. Lượt sáng đọc tất cả ngành hàng Radar hỗ trợ của TGDĐ, ĐMX và danh mục máy cũ ĐMX. Dữ liệu quét sáng lưu trong cơ sở dữ liệu của web và giữ 30 ngày. Trang quản trị chỉ rõ trạng thái đang chạy, hoàn tất hoặc đọc chưa đủ, cùng các lỗi nguồn. Tồn hàng mới vẫn kiểm tra bằng nút Quét trước khi tư vấn.
+- Quản trị vào **Quản trị Radar → Kết quả quét 06:00 và 21:10**, chọn lượt, nguồn và **Ưu đãi theo nhóm**, **Giá đã ghi nhận** hoặc **Giá tăng hoặc giảm**. Lượt 06:00 đối chiếu lượt 21:10 tối trước. Lượt 21:10 đối chiếu lượt 06:00 cùng ngày, ghép theo đúng nguồn và mã hàng hoặc mã máy cũ. Mục giá lưu vẫn dùng được khi thiếu lượt để đối chiếu.
+- **Ưu đãi theo nhóm** lấy từ 2 đến 5 mục mỗi nhóm với mức giảm từ 20% so với giá gốc, xếp giảm dần theo phần trăm. Có thể xem chung ba nguồn hoặc lọc riêng. Máy cũ được tách thành một nhóm riêng. Cột biến động cho biết giá thay đổi bao nhiêu so với lượt trước, nếu có. Nhóm có ít hơn hai mục đạt ngưỡng không đưa vào danh sách.
+- Lịch Sites chạy trên web mỗi ngày lúc 06:00 và 21:10 theo giờ Việt Nam, qua công cụ Site `radar_daily_scan`. Mỗi lượt đọc tất cả ngành hàng Radar hỗ trợ của TGDĐ, ĐMX và máy cũ ĐMX. Giá từng lượt lưu trên web trong 30 ngày. Trang quản trị hiển thị đang chạy, hoàn tất hoặc đọc chưa đủ, cùng các lỗi nguồn. Tồn hàng mới được kiểm tra bằng nút Quét trước khi tư vấn.
 
 ## Tài khoản mới và mật khẩu mặc định
 

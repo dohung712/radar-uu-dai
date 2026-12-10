@@ -7,6 +7,7 @@ const DAILY_PAGE_LIMIT=100;
 const DAILY_RETENTION_DAYS=30;
 const DAILY_LEASE_MS=90000;
 const DAILY_RETRIES=2;
+const DAILY_SLOTS=['06:00','21:10'];
 const DAILY_DIMS={
   tgdd:{categories:SECTORS,kind:'catalog'},
   dmx:{categories:DMX_SECTORS,kind:'catalog'},
@@ -24,6 +25,36 @@ function dailyDayBefore(day,days=1){
 function dailyValidDay(day){
   return /^\d{4}-\d{2}-\d{2}$/.test(day||'')&&
     Number.isFinite(Date.parse(day+'T00:00:00Z'))&&dailyDayBefore(day,0)===day;
+}
+
+function dailyBadRequest(message){
+  const error=Error(message);
+  error.status=400;
+  return error;
+}
+
+function dailySlotId(day,slot){
+  return 'daily-'+day+'-'+slot.replace(':','');
+}
+
+function dailySlotTime(day,slot){
+  return Date.parse(day+'T'+slot+':00+07:00');
+}
+
+function dailySlotTarget(now,slot,date){
+  if(slot!=null&&!DAILY_SLOTS.includes(slot))throw dailyBadRequest('Mốc quét phải là 06:00 hoặc 21:10');
+  if(date!=null&&!dailyValidDay(date))throw dailyBadRequest('Ngày quét không hợp lệ');
+  const today=dailyDate(now);
+  const beforeMorning=now<dailySlotTime(today,'06:00');
+  const selected=slot??(beforeMorning||now>=dailySlotTime(today,'21:10')?'21:10':'06:00');
+  const day=date??(beforeMorning&&selected==='21:10'?dailyDayBefore(today):today);
+  const scheduledAt=dailySlotTime(day,selected);
+  const nextAt=selected==='06:00'?dailySlotTime(day,'21:10'):dailySlotTime(dailyDayBefore(day,-1),'06:00');
+  return {id:dailySlotId(day,selected),day,slot:selected,scheduledAt,nextAt,today};
+}
+
+function dailyCategoryName(source,category){
+  return DAILY_DIMS[source].categories.find(item=>item.id===category)?.name||category;
 }
 
 function dailyError(error){
@@ -45,31 +76,38 @@ function dailyInsertJobs(db,runId,jobs,leaseToken=null){
   // D1 limits each statement to 100 bound parameters.
   for(let i=0;i<jobs.length;i+=10){
     const batch=jobs.slice(i,i+10);
-    const guard=leaseToken?' WHERE EXISTS (SELECT 1 FROM radar_daily_scan_runs WHERE id=? AND lease_token=?)':'';
+    const guard=leaseToken?' WHERE EXISTS (SELECT 1 FROM radar_timed_scan_runs WHERE id=? AND lease_token=?)':'';
     const args=batch.flatMap(job=>dailyJobValues(runId,job));
     if(leaseToken)args.push(runId,leaseToken);
-    statements.push(db.prepare(`INSERT OR IGNORE INTO radar_daily_scan_jobs
+    statements.push(db.prepare(`INSERT OR IGNORE INTO radar_timed_scan_jobs
       (run_id,job_key,source,kind,category,label,page,model,cate_code)
       SELECT * FROM (VALUES ${batch.map(()=>'(?,?,?,?,?,?,?,?,?)').join(',')})${guard}`).bind(...args));
   }
   return statements;
 }
 
-async function dailyEnsureRun(db,day,now){
-  const id='daily-'+day;
-  if(await db.prepare('SELECT id FROM radar_daily_scan_runs WHERE id=?').bind(id).first())return id;
+async function dailyEnsureRun(db,target,now){
+  const {id,day,slot,scheduledAt,nextAt,today}=target;
+  const existing=await db.prepare('SELECT status FROM radar_timed_scan_runs WHERE id=?').bind(id).first();
+  if(existing){
+    if(existing.status==='running'&&now>=nextAt)throw dailyBadRequest('Mốc quét này đã qua; chọn mốc hiện tại');
+    return;
+  }
+  if(day!==today||now<scheduledAt||now>=nextAt){
+    throw dailyBadRequest('Chỉ bắt đầu lượt quét trong khoảng của mốc hiện tại');
+  }
   const jobs=DAILY_SOURCES.flatMap(source=>DAILY_DIMS[source].categories.map(({id:category,name:label})=>({
     source,kind:DAILY_DIMS[source].kind,category,label,page:0
   })));
   await db.batch([
-    db.prepare(`UPDATE radar_daily_scan_runs
+    db.prepare(`UPDATE radar_timed_scan_runs
       SET status='partial',updated_at=?,finished_at=?,lease_token=NULL,lease_until=NULL
-      WHERE day<? AND status='running' AND COALESCE(lease_until,0)<=?`).bind(now,now,day,Date.now()),
-    db.prepare('DELETE FROM radar_daily_scan_runs WHERE day<?').bind(dailyDayBefore(day,DAILY_RETENTION_DAYS-1)),
-    db.prepare("INSERT OR IGNORE INTO radar_daily_scan_runs (id,day,status,started_at,updated_at) VALUES (?,?,'running',?,?)").bind(id,day,now,now),
+      WHERE scheduled_at<? AND status='running' AND COALESCE(lease_until,0)<=?`).bind(now,now,scheduledAt,Date.now()),
+    db.prepare('DELETE FROM radar_timed_scan_runs WHERE day<?').bind(dailyDayBefore(day,DAILY_RETENTION_DAYS-1)),
+    db.prepare("INSERT OR IGNORE INTO radar_timed_scan_runs (id,day,slot,scheduled_at,status,started_at,updated_at) VALUES (?,?,?,?,'running',?,?)")
+      .bind(id,day,slot,scheduledAt,now,now),
     ...dailyInsertJobs(db,id,jobs)
   ]);
-  return id;
 }
 
 function dailyTaskUrl(path,params){
@@ -85,8 +123,11 @@ function dailyPriceRows(result,job){
     const code=String(used?product.productCode:product.code);
     const itemId=used?String(product.unitId):code;
     if(!/^\d{6,30}$/.test(code)||!/^\d{1,30}$/.test(itemId)||!Number.isFinite(product.price)||product.price<=0)return [];
+    const sourceGroup=typeof product.group==='string'?product.group.normalize('NFKC').replace(/\s+/g,' ').trim().slice(0,180):'';
+    const group=sourceGroup&&sourceGroup!=='Chưa phân nhóm'?sourceGroup:dailyCategoryName(job.source,job.category);
     return [{
-      itemId,code,category:job.category,name:String(product.name||code).slice(0,240),price:product.price,
+      itemId,code,category:job.category,group,groupKey:group.toLocaleLowerCase('vi'),
+      name:String(product.name||code).slice(0,240),price:product.price,
       original:Number.isFinite(product.original)&&product.original>0?product.original:null,
       checkedAt,url:String(product.url||'').slice(0,640)
     }];
@@ -135,32 +176,33 @@ async function dailyReadJob(job,runId,ctx,catalogApi,usedCatalogApi,db){
   }
 }
 
-function dailyInsertPrices(db,day,source,rows,runId,token){
+function dailyInsertPrices(db,runId,source,rows,token){
   const statements=[];
   // The lease guard prevents a stale runner from writing after another caller takes over.
-  for(let i=0;i<rows.length;i+=9){
-    const batch=rows.slice(i,i+9);
-    const values=batch.flatMap(row=>[day,source,row.itemId,row.code,row.category,row.name,row.price,row.original,row.checkedAt,row.url]);
-    statements.push(db.prepare(`INSERT INTO radar_daily_scan_prices
-      (day,source,item_id,product_code,category,name,price,original,checked_at,url)
-      SELECT * FROM (VALUES ${batch.map(()=>'(?,?,?,?,?,?,?,?,?,?)').join(',')})
-      WHERE EXISTS (SELECT 1 FROM radar_daily_scan_runs WHERE id=? AND lease_token=?)
-      ON CONFLICT(day,source,item_id) DO UPDATE SET
-        product_code=excluded.product_code, category=excluded.category, name=excluded.name, price=excluded.price,
+  for(let i=0;i<rows.length;i+=8){
+    const batch=rows.slice(i,i+8);
+    const values=batch.flatMap(row=>[runId,source,row.itemId,row.code,row.category,row.group,row.groupKey,row.name,row.price,row.original,row.checkedAt,row.url]);
+    statements.push(db.prepare(`INSERT INTO radar_timed_scan_prices
+      (run_id,source,item_id,product_code,category,product_group,group_key,name,price,original,checked_at,url)
+      SELECT * FROM (VALUES ${batch.map(()=>'(?,?,?,?,?,?,?,?,?,?,?,?)').join(',')})
+      WHERE EXISTS (SELECT 1 FROM radar_timed_scan_runs WHERE id=? AND lease_token=?)
+      ON CONFLICT(run_id,source,item_id) DO UPDATE SET
+        product_code=excluded.product_code, category=excluded.category, product_group=excluded.product_group,
+        group_key=excluded.group_key, name=excluded.name, price=excluded.price,
         original=excluded.original, checked_at=excluded.checked_at, url=excluded.url
-      WHERE excluded.checked_at>radar_daily_scan_prices.checked_at`).bind(...values,runId,token));
+      WHERE excluded.checked_at>radar_timed_scan_prices.checked_at`).bind(...values,runId,token));
   }
   return statements;
 }
 
-async function dailyCommitJob(db,day,runId,leaseToken,job,result){
+async function dailyCommitJob(db,runId,leaseToken,job,result){
   const attempts=job.attempts+1;
   const status=result.error?(attempts>=DAILY_RETRIES?'failed':'queued'):result.issue?'failed':'complete';
-  const mark=db.prepare(`UPDATE radar_daily_scan_jobs SET attempts=?,status=?,message=?
+  const mark=db.prepare(`UPDATE radar_timed_scan_jobs SET attempts=?,status=?,message=?
     WHERE run_id=? AND job_key=? AND status='queued'
-      AND EXISTS (SELECT 1 FROM radar_daily_scan_runs WHERE id=? AND lease_token=?)`)
+      AND EXISTS (SELECT 1 FROM radar_timed_scan_runs WHERE id=? AND lease_token=?)`)
     .bind(attempts,status,result.error||result.issue||null,runId,job.job_key,runId,leaseToken);
-  const prices=dailyInsertPrices(db,day,job.source,result.rows||[],runId,leaseToken);
+  const prices=dailyInsertPrices(db,runId,job.source,result.rows||[],leaseToken);
   const children=dailyInsertJobs(db,runId,result.children||[],leaseToken);
   // Keep the job queued until all chunks are durable. Its prices and descendants have stable keys.
   const writes=[...prices,...children,mark];
@@ -171,105 +213,229 @@ function dailyOrder(){
   return "CASE source WHEN 'tgdd' THEN 0 WHEN 'dmx' THEN 1 ELSE 2 END";
 }
 
-async function dailyReadRuns(db,runId=null){
+async function dailyReadRuns(db,runId=null,legacy=false){
+  const table=legacy?'radar_daily_scan':'radar_timed_scan';
+  const link=legacy?'day=r.day':'run_id=r.id';
+  const runSlot=legacy?"'legacy' AS slot,r.started_at AS scheduled_at":'r.slot,r.scheduled_at';
   const where=runId?'WHERE r.id=?':'';
   const args=runId?[runId]:[];
-  const fetched=await db.prepare(`SELECT r.id,r.day,r.status,r.started_at,r.updated_at,r.finished_at,
-    (SELECT COUNT(*) FROM radar_daily_scan_prices WHERE day=r.day AND source='tgdd') AS tgdd,
-    (SELECT COUNT(*) FROM radar_daily_scan_prices WHERE day=r.day AND source='dmx') AS dmx,
-    (SELECT COUNT(*) FROM radar_daily_scan_prices WHERE day=r.day AND source='used') AS used,
-    (SELECT COUNT(*) FROM radar_daily_scan_jobs WHERE run_id=r.id AND status='queued') AS remaining,
-    (SELECT COUNT(*) FROM radar_daily_scan_jobs WHERE run_id=r.id AND status='failed') AS failed
-    FROM radar_daily_scan_runs r ${where} ORDER BY day DESC LIMIT 30`).bind(...args).all();
-  if(!fetched.results.length)return {runs:[]};
+  const fetched=await db.prepare(`SELECT r.id,r.day,${runSlot},r.status,r.started_at,r.updated_at,r.finished_at,
+    (SELECT COUNT(*) FROM ${table}_prices WHERE ${link} AND source='tgdd') AS tgdd,
+    (SELECT COUNT(*) FROM ${table}_prices WHERE ${link} AND source='dmx') AS dmx,
+    (SELECT COUNT(*) FROM ${table}_prices WHERE ${link} AND source='used') AS used,
+    (SELECT COUNT(*) FROM ${table}_jobs WHERE run_id=r.id AND status='queued') AS remaining,
+    (SELECT COUNT(*) FROM ${table}_jobs WHERE run_id=r.id AND status='failed') AS failed
+    FROM ${table}_runs r ${where} ORDER BY scheduled_at DESC LIMIT 60`).bind(...args).all();
+  if(!fetched.results.length)return [];
   const ids=fetched.results.map(run=>run.id);
   const errorsById=new Map(ids.map(id=>[id,[]]));
   const errors=await db.prepare(`SELECT run_id,source,label,page,message FROM (
     SELECT run_id,source,label,page,message,
       ROW_NUMBER() OVER(PARTITION BY run_id ORDER BY ${dailyOrder()}, label, page) AS rank
-    FROM radar_daily_scan_jobs WHERE status='failed' AND run_id IN (${ids.map(()=>'?').join(',')})
+    FROM ${table}_jobs WHERE status='failed' AND run_id IN (${ids.map(()=>'?').join(',')})
   ) WHERE rank<=20 ORDER BY run_id,rank`).bind(...ids).all();
   for(const item of errors.results)errorsById.get(item.run_id).push({
     source:item.source,label:item.label+' · trang '+(item.page+1),message:item.message
   });
-  return {runs:fetched.results.map(r=>({
-    id:r.id,day:r.day,status:r.status,startedAt:r.started_at,updatedAt:r.updated_at,finishedAt:r.finished_at,
+  return fetched.results.map(r=>({
+    id:r.id,day:r.day,slot:r.slot,scheduledAt:r.scheduled_at,status:r.status,
+    startedAt:r.started_at,updatedAt:r.updated_at,finishedAt:r.finished_at,
     counts:{tgdd:r.tgdd,dmx:r.dmx,used:r.used},remaining:r.remaining,failed:r.failed,errors:errorsById.get(r.id)
-  }))};
+  }));
 }
 
 export async function listDailyScanRuns(db){
   if(!db)throw Error('Chưa cấu hình kho quét hằng ngày');
-  return dailyReadRuns(db);
+  const [timed,legacy]=await Promise.all([dailyReadRuns(db),dailyReadRuns(db,null,true)]);
+  return {runs:[...timed,...legacy].sort((a,b)=>b.scheduledAt-a.scheduledAt).slice(0,64)};
+}
+
+export async function dailyScanRunStatus(db,{now=Date.now(),slot,date}={}){
+  if(!db)throw Error('Chưa cấu hình kho quét hằng ngày');
+  const {id}=dailySlotTarget(now,slot,date);
+  return (await dailyReadRuns(db,id))[0]??null;
 }
 
 export async function advanceDailyScan(db,{
-  now=Date.now(),ctx,maxRequests=40,timeBudgetMs=18000,catalogApi=api,usedCatalogApi=usedApi
+  now=Date.now(),slot,date,ctx,maxRequests=40,timeBudgetMs=18000,catalogApi=api,usedCatalogApi=usedApi
 }={}){
   if(!db)throw Error('Chưa cấu hình kho quét hằng ngày');
   const openedAt=Date.now();
-  const day=dailyDate(now);
-  const id=await dailyEnsureRun(db,day,now);
+  const target=dailySlotTarget(now,slot,date);
+  const {id}=target;
+  await dailyEnsureRun(db,target,now);
   const leaseToken=crypto.randomUUID();
-  const acquired=await db.prepare(`UPDATE radar_daily_scan_runs SET lease_token=?,lease_until=?,updated_at=?
+  const acquired=await db.prepare(`UPDATE radar_timed_scan_runs SET lease_token=?,lease_until=?,updated_at=?
     WHERE id=? AND status='running' AND COALESCE(lease_until,0)<=? RETURNING id`)
     .bind(leaseToken,Date.now()+DAILY_LEASE_MS,now,id,Date.now()).first();
   if(!acquired){
-    const run=(await dailyReadRuns(db,id)).runs[0];
+    const run=(await dailyReadRuns(db,id))[0];
     return {...run,busy:run.status==='running',pagesProcessed:0};
   }
   let requests=0;
   try{
     while(requests<maxRequests&&(requests===0||Date.now()-openedAt<timeBudgetMs)){
       const pending=await db.prepare(`SELECT job_key,source,kind,category,label,page,model,cate_code,attempts
-        FROM radar_daily_scan_jobs WHERE run_id=? AND status='queued'
+        FROM radar_timed_scan_jobs WHERE run_id=? AND status='queued'
         ORDER BY attempts, ${dailyOrder()}, job_key LIMIT ?`).bind(id,Math.min(5,maxRequests-requests)).all();
       if(!pending.results.length)break;
       const results=await Promise.all(pending.results.map(job=>dailyReadJob(job,id,ctx,catalogApi,usedCatalogApi,db)));
-      for(let i=0;i<pending.results.length;i++)await dailyCommitJob(db,day,id,leaseToken,pending.results[i],results[i]);
+      for(let i=0;i<pending.results.length;i++)await dailyCommitJob(db,id,leaseToken,pending.results[i],results[i]);
       requests+=pending.results.length;
     }
-    const finishedAt=Date.now();
-    await db.prepare(`UPDATE radar_daily_scan_runs SET
+    const finishedAt=now+Math.max(0,Date.now()-openedAt);
+    await db.prepare(`UPDATE radar_timed_scan_runs SET
       updated_at=?,
-      finished_at=CASE WHEN EXISTS (SELECT 1 FROM radar_daily_scan_jobs WHERE run_id=? AND status='queued') THEN NULL ELSE ? END,
-      status=CASE WHEN EXISTS (SELECT 1 FROM radar_daily_scan_jobs WHERE run_id=? AND status='queued') THEN 'running'
-        WHEN EXISTS (SELECT 1 FROM radar_daily_scan_jobs WHERE run_id=? AND status='failed') THEN 'partial' ELSE 'complete' END
+      finished_at=CASE WHEN EXISTS (SELECT 1 FROM radar_timed_scan_jobs WHERE run_id=? AND status='queued') THEN NULL ELSE ? END,
+      status=CASE WHEN EXISTS (SELECT 1 FROM radar_timed_scan_jobs WHERE run_id=? AND status='queued') THEN 'running'
+        WHEN EXISTS (SELECT 1 FROM radar_timed_scan_jobs WHERE run_id=? AND status='failed') THEN 'partial' ELSE 'complete' END
       WHERE id=? AND lease_token=?`).bind(finishedAt,id,finishedAt,id,id,id,leaseToken).run();
   }finally{
-    await db.prepare('UPDATE radar_daily_scan_runs SET lease_token=NULL,lease_until=NULL WHERE id=? AND lease_token=?').bind(id,leaseToken).run();
+    await db.prepare('UPDATE radar_timed_scan_runs SET lease_token=NULL,lease_until=NULL WHERE id=? AND lease_token=?').bind(id,leaseToken).run();
   }
-  return {...(await dailyReadRuns(db,id)).runs[0],pagesProcessed:requests};
+  return {...(await dailyReadRuns(db,id))[0],pagesProcessed:requests};
+}
+
+async function dailySnapshot(db,runId,day){
+  const timedColumns='id,day,slot,scheduled_at,status';
+  const legacyColumns="id,day,'legacy' AS slot,started_at AS scheduled_at,status";
+  if(runId){
+    const legacy=/^daily-\d{4}-\d{2}-\d{2}$/.test(runId);
+    if(!legacy&&!/^daily-\d{4}-\d{2}-\d{2}-(0600|2110)$/.test(runId)){
+      throw dailyBadRequest('Mã lượt quét không hợp lệ');
+    }
+    const table=legacy?'radar_daily_scan_runs':'radar_timed_scan_runs';
+    const columns=legacy?legacyColumns:timedColumns;
+    const run=await db.prepare(`SELECT ${columns} FROM ${table} WHERE id=?`).bind(runId).first();
+    if(!run)throw dailyBadRequest('Chưa lưu lượt quét này');
+    return run;
+  }
+  const filter=day?'WHERE day=?':'';
+  const args=day?[day,day]:[];
+  return db.prepare(`SELECT ${timedColumns} FROM radar_timed_scan_runs ${filter}
+    UNION ALL SELECT ${legacyColumns} FROM radar_daily_scan_runs ${filter}
+    ORDER BY scheduled_at DESC LIMIT 1`).bind(...args).first();
+}
+
+async function dailyPreviousSnapshot(db,run){
+  if(run.slot==='legacy'){
+    const day=dailyDayBefore(run.day);
+    const row=await db.prepare('SELECT status FROM radar_daily_scan_runs WHERE day=?').bind(day).first();
+    return {day,slot:row?'legacy':null,status:row?.status??null,key:row?.status&&row.status!=='running'?day:null};
+  }
+  const day=run.slot==='06:00'?dailyDayBefore(run.day):run.day;
+  const slot=run.slot==='06:00'?'21:10':'06:00';
+  const id=dailySlotId(day,slot);
+  const row=await db.prepare('SELECT status FROM radar_timed_scan_runs WHERE id=?').bind(id).first();
+  return {day,slot,status:row?.status??null,key:row?.status&&row.status!=='running'?id:null};
+}
+
+function dailySnapshotQuery(run,previous,source){
+  const legacy=run.slot==='legacy';
+  const table=legacy?'radar_daily_scan_prices':'radar_timed_scan_prices';
+  const key=legacy?'day':'run_id';
+  const group=legacy?'current.category':'current.product_group';
+  const groupKey=legacy?'current.category':'current.group_key';
+  const sourceFilter=source==='all'?'':' AND current.source=?';
+  return {
+    legacy,
+    args:[previous.key,legacy?run.day:run.id,...(source==='all'?[]:[source])],
+    sql:`WITH observed_prices AS (
+      SELECT current.name,current.source,current.item_id AS itemId,current.product_code AS productCode,
+        current.category,${group} AS product_group,${groupKey} AS group_key,
+        CASE WHEN current.source='used' THEN 'used' ELSE 'new' END AS product_kind,
+        current.price,current.original,prior.price AS previousPrice,current.price-prior.price AS delta,
+        (current.price-prior.price)*100.0/prior.price AS deltaPercent,
+        current.checked_at AS checkedAt,current.url,
+        (current.original-current.price) AS discountAmount,
+        (current.original-current.price)*100.0/current.original AS discountPercent
+      FROM ${table} current
+      LEFT JOIN ${table} prior ON prior.${key}=? AND prior.source=current.source AND prior.item_id=current.item_id
+        AND prior.product_code=current.product_code
+      WHERE current.${key}=?${sourceFilter}
+    )`
+  };
+}
+
+function dailyPublicPrice(row,legacy){
+  const {product_group,group_key,product_kind,within_group,group_count,same_product,...publicPrice}=row;
+  const group=legacy?dailyCategoryName(row.source,row.category):product_group;
+  return {...publicPrice,group};
+}
+
+async function dailyRankedDeals(db,snapshotQuery,limit,offset,perGroup){
+  const order='discountPercent DESC,discountAmount DESC,price ASC,source ASC,itemId ASC';
+  const ranked=`${snapshotQuery.sql}, eligible AS (
+    SELECT *,ROW_NUMBER() OVER (
+      PARTITION BY product_kind,group_key,CASE WHEN product_kind='used' THEN itemId ELSE productCode END
+      ORDER BY ${order}
+    ) AS same_product
+    FROM observed_prices WHERE original>0 AND 5*(original-price)>=original
+  ), ranked AS (
+    SELECT *,ROW_NUMBER() OVER (PARTITION BY product_kind,group_key ORDER BY ${order}) AS within_group,
+      COUNT(*) OVER (PARTITION BY product_kind,group_key) AS group_count
+    FROM eligible WHERE same_product=1
+  ), group_heads AS (
+    SELECT product_kind,group_key,discountPercent AS best_discount,discountAmount AS best_amount
+    FROM ranked WHERE within_group=1 AND group_count>=2
+  )`;
+  const groupOrder='best_discount DESC,best_amount DESC';
+  const {count:total}=await db.prepare(ranked+' SELECT COUNT(*) AS count FROM group_heads').bind(...snapshotQuery.args).first();
+  const result=await db.prepare(`${ranked}, visible_groups AS (
+    SELECT * FROM group_heads ORDER BY ${groupOrder},product_kind,group_key LIMIT ? OFFSET ?
+  )
+  SELECT r.* FROM visible_groups g JOIN ranked r ON r.product_kind=g.product_kind AND r.group_key=g.group_key
+  WHERE r.within_group<=?
+  ORDER BY g.best_discount DESC,g.best_amount DESC,g.product_kind,g.group_key,r.within_group`)
+    .bind(...snapshotQuery.args,limit,offset,perGroup).all();
+  const groupsByKey=new Map();
+  for(const row of result.results){
+    const key=row.product_kind+':'+row.group_key;
+    const price=dailyPublicPrice(row,snapshotQuery.legacy);
+    if(!groupsByKey.has(key)){
+      groupsByKey.set(key,{group:price.group,kind:row.product_kind,total:row.group_count,rows:[]});
+    }
+    groupsByKey.get(key).rows.push(price);
+  }
+  const groups=[...groupsByKey.values()];
+  return {groups,total,perGroup,rows:groups.flatMap(group=>group.rows),hasMore:offset+groups.length<total};
 }
 
 export async function dailyScanChanges(url,db){
   if(!db)throw Error('Chưa cấu hình kho quét hằng ngày');
-  const q=url.searchParams;
-  const day=q.get('day')||(await db.prepare('SELECT day FROM radar_daily_scan_runs ORDER BY day DESC LIMIT 1').first())?.day||dailyDate(Date.now());
-  const source=q.get('source')||'tgdd';
+  const q=url.searchParams,day=q.get('day');
   const view=q.get('view')||'changes';
-  const limit=Number(q.get('limit')||50),offset=Number(q.get('offset')||0);
-  if(!dailyValidDay(day)||!DAILY_SOURCES.includes(source)||!['changes','prices'].includes(view)||
-    !Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0||offset>100000){
-    const error=Error('Ngày, nguồn giá hoặc trang kết quả không hợp lệ');
-    error.status=400;
-    throw error;
+  const source=q.get('source')||(view==='deals'?'all':'tgdd');
+  const limit=Number(q.get('limit')||(view==='deals'?20:50)),offset=Number(q.get('offset')||0);
+  const perGroup=Number(q.get('perGroup')||5);
+  const sourceAllowed=DAILY_SOURCES.includes(source)||(source==='all'&&view==='deals');
+  if((day!=null&&!dailyValidDay(day))||!sourceAllowed||!['changes','prices','deals'].includes(view)||
+    !Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0||offset>100000||
+    !Number.isInteger(perGroup)||perGroup<2||perGroup>5){
+    throw dailyBadRequest('Ngày, nguồn giá hoặc trang kết quả không hợp lệ');
   }
-  const previousDay=dailyDayBefore(day);
-  const join=`FROM radar_daily_scan_prices current
-    LEFT JOIN radar_daily_scan_prices prior
-      ON prior.day=? AND prior.source=current.source AND prior.item_id=current.item_id AND prior.product_code=current.product_code
-    WHERE current.day=? AND current.source=?`;
-  const args=[previousDay,day,source];
-  const {observed,matched,changed}=await db.prepare(`SELECT COUNT(*) AS observed,COUNT(prior.item_id) AS matched,
-    COUNT(CASE WHEN current.price!=prior.price THEN 1 END) AS changed ${join}`).bind(...args).first();
+  const run=await dailySnapshot(db,q.get('run'),day);
+  const base={day:run?.day??day??dailyDate(Date.now()),slot:run?.slot??null,source,view,observed:0,matched:0};
+  const empty={total:0,hasMore:false,rows:[],...(view==='deals'?{groups:[],perGroup}:{} )};
+  if(!run)return {...base,previousDay:null,previousSlot:null,previousStatus:null,previousAvailable:false,...empty};
+  const previous=await dailyPreviousSnapshot(db,run);
+  const summary={...base,runId:run.id,previousDay:previous.day,previousSlot:previous.slot,
+    previousAvailable:!!previous.key,previousStatus:previous.status};
+  const query=dailySnapshotQuery(run,previous,source);
+  const observed=await db.prepare(query.sql+` SELECT COUNT(*) AS observed,COUNT(previousPrice) AS matched,
+    COUNT(CASE WHEN delta!=0 THEN 1 END) AS changed FROM observed_prices`).bind(...query.args).first();
+  summary.observed=observed.observed;
+  summary.matched=observed.matched;
+  if(view==='deals'){
+    if(run.status==='running')return {...summary,...empty,pending:true};
+    return {...summary,...await dailyRankedDeals(db,query,limit,offset,perGroup)};
+  }
   const changes=view==='changes';
-  const filter=changes?' AND current.price!=prior.price':'';
-  const order=changes?'ABS(current.price-prior.price) DESC, current.name ASC':'current.name COLLATE NOCASE ASC';
-  const result=await db.prepare(`SELECT current.name,current.product_code AS productCode,current.category,
-    current.price,current.original,prior.price AS previousPrice,current.price-prior.price AS delta,
-    (current.price-prior.price)*100.0/prior.price AS deltaPercent,current.checked_at AS checkedAt,current.url
-    ${join}${filter} ORDER BY ${order},current.item_id LIMIT ? OFFSET ?`).bind(...args,limit,offset).all();
-  const total=changes?changed:observed;
-  return {day,previousDay,source,view,observed,matched,total,hasMore:offset+result.results.length<total,rows:result.results};
+  const filter=changes?'WHERE delta!=0':'';
+  const order=changes?'ABS(delta) DESC,name ASC':'name COLLATE NOCASE ASC';
+  const result=await db.prepare(`${query.sql} SELECT * FROM observed_prices
+    ${filter} ORDER BY ${order},itemId LIMIT ? OFFSET ?`).bind(...query.args,limit,offset).all();
+  const total=changes?observed.changed:observed.observed;
+  const rows=result.results.map(row=>dailyPublicPrice(row,query.legacy));
+  return {...summary,total,hasMore:offset+rows.length<total,rows};
 }

@@ -1,12 +1,16 @@
 import {ACCESS_ADMIN} from './access.mjs';
-import {advanceDailyScan,listDailyScanRuns} from './daily-scan.mjs';
+import {advanceDailyScan,dailyScanRunStatus,listDailyScanRuns} from './daily-scan.mjs';
 
 const DAILY_SCAN_TOOL={
   name:'radar_daily_scan',
-  description:'Continue today’s Radar price scan in Đà Nẵng. Call repeatedly until terminal is true. Progress and data are saved to the admin dashboard. The status action checks progress without writing.',
+  description:'Continue the Radar price scan for the 06:00 or 21:10 Vietnam-time slot. Pass the same slot on each call until terminal is true. Status reads progress without changing data.',
   inputSchema:{
     type:'object',
-    properties:{action:{type:'string',enum:['advance','status']}},
+    properties:{
+      action:{type:'string',enum:['advance','status']},
+      slot:{type:'string',enum:['06:00','21:10'],description:'Scheduled slot in Vietnam time.'},
+      date:{type:'string',description:'Optional Vietnamese calendar date in YYYY-MM-DD for a specific run. Use status to inspect an earlier snapshot.'}
+    },
     required:['action'],
     additionalProperties:false
   }
@@ -41,17 +45,23 @@ export async function scheduledAccess(request,env,ctx){
   if(!platformId||email!==ACCESS_ADMIN){
     return scanRpc(id,{error:{code:-32001,message:'Chỉ tài khoản quản trị Radar được chạy lịch quét.'}},403);
   }
-  const action=params.arguments?.action;
+  const {action,slot,date}=params.arguments??{};
   if(!['advance','status'].includes(action)){
     return scanRpc(id,{error:{code:-32602,message:'Chọn action advance hoặc status.'}});
   }
+  if((slot!==undefined&&!['06:00','21:10'].includes(slot))||
+     (date!==undefined&&(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)))){
+    return scanRpc(id,{error:{code:-32602,message:'Mốc quét hoặc ngày không hợp lệ.'}});
+  }
   try{
-    const run=action==='advance'
-      ? await advanceDailyScan(env.DB,{ctx})
-      : (await listDailyScanRuns(env.DB)).runs[0]??null;
+    let run;
+    if(action==='advance')run=await advanceDailyScan(env.DB,{ctx,slot,date});
+    else if(slot!==undefined||date!==undefined)run=await dailyScanRunStatus(env.DB,{slot,date});
+    else run=(await listDailyScanRuns(env.DB)).runs[0]??null;
     const value=run?{...run,terminal:run.status!=='running'}:{status:'not_started',terminal:false};
     return scanRpc(id,{result:{content:[{type:'text',text:JSON.stringify(value)}]}});
   }catch(error){
+    if(error.status===400)return scanRpc(id,{error:{code:-32602,message:error.message}});
     console.error('Daily scan MCP call failed',error);
     return scanRpc(id,{result:{isError:true,content:[{type:'text',text:'Chưa truy cập được kho giá. Thử lại lượt quét.'}]}});
   }

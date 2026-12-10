@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {advanceDailyScan,dailyScanChanges,listDailyScanRuns} from '../worker/daily-scan.mjs';
+import {advanceDailyScan,dailyScanChanges,dailyScanRunStatus,listDailyScanRuns} from '../worker/daily-scan.mjs';
 import {SECTORS} from '../worker/core.mjs';
 import {DMX_SECTORS} from '../worker/dmx-categories.mjs';
 import {USED_CATEGORIES} from '../worker/used.mjs';
@@ -10,7 +10,11 @@ const db=localAccessDB();
 if(!db.sqlite.prepare("SELECT name FROM sqlite_master WHERE name='radar_daily_scan_runs'").get()){
   db.sqlite.exec(readFileSync(new URL('../drizzle/0005_daily_scan.sql',import.meta.url),'utf8'));
 }
+if(!db.sqlite.prepare("SELECT name FROM sqlite_master WHERE name='radar_timed_scan_runs'").get()){
+  db.sqlite.exec(readFileSync(new URL('../drizzle/0006_timed_scan.sql',import.meta.url),'utf8'));
+}
 const time1=Date.parse('2026-12-10T23:00:00.000Z');
+const evening1=Date.parse('2026-12-11T14:10:00.000Z');
 const time2=Date.parse('2026-12-11T23:00:00.000Z');
 const expectedRoots=SECTORS.length+DMX_SECTORS.length+USED_CATEGORIES.length;
 const retainedUsedCoverage=['phu-kien','dong-ho','cay-nuoc-nong-lanh','man-hinh-may-tinh','may-in','may-say-toc','may-tinh-nguyen-bo','quat-tran','xe-dap'];
@@ -23,11 +27,12 @@ const state=(url,opts)=>{
   const key=url.pathname+'?'+url.searchParams.toString();
   calls.push(key);
   counts.set(key,(counts.get(key)||0)+1);
-  return {q:url.searchParams,checkedAt:new Date(time).toISOString(),key,nextDay:time===time2};
+  return {q:url.searchParams,checkedAt:new Date(time).toISOString(),key,nextDay:time>=evening1};
 };
 const mockProduct=(code,price,site)=>({code,name:'Mẫu '+code,price,original:price+10000,url:'https://www.'+site+'.com/mock'});
 const mockUsed=(unitId,code,price)=>({...mockProduct(code,price,'dienmayxanh'),unitId,productCode:code});
 const dayQuery=(day,source,view='changes')=>new URL('https://test.invalid/changes?'+new URLSearchParams({day,source,view}));
+const runQuery=(run,source,view='changes',options={})=>new URL('https://test.invalid/changes?'+new URLSearchParams({run,source,view,...options}));
 
 async function catalogApi(url,_ctx,options){
   const {q,checkedAt,nextDay}=state(url,options);
@@ -70,8 +75,21 @@ async function finish(){
 
 try{
   assert.deepEqual(await listDailyScanRuns(db),{runs:[]});
+  const trialDay='2026-12-10';
+  const trialTime=Date.parse(trialDay+'T21:02:00+07:00');
+  const trialId='daily-'+trialDay;
+  db.sqlite.prepare("INSERT INTO radar_daily_scan_runs (id,day,status,started_at,updated_at,finished_at) VALUES (?,?,'complete',?,?,?)")
+    .run(trialId,trialDay,trialTime,trialTime,trialTime);
+  db.sqlite.prepare("INSERT INTO radar_daily_scan_prices (day,source,item_id,product_code,category,name,price,original,checked_at,url) VALUES (?,'tgdd','100001','100001','dtdd','Máy thử',100000,200000,?,'')")
+    .run(trialDay,new Date(trialTime).toISOString());
+  assert.equal((await dailyScanChanges(runQuery(trialId,'tgdd','prices'),db)).rows[0].group,'Điện thoại');
+  assert.equal((await listDailyScanRuns(db)).runs[0].slot,'legacy');
+  await assert.rejects(()=>advanceDailyScan(db,{...options(),slot:'21:10'}),{status:400});
+  await assert.rejects(()=>advanceDailyScan(db,{...options(),slot:'21:10',date:trialDay}),{status:400});
+  assert.equal(await dailyScanRunStatus(db,{now:time,slot:'21:10'}),null);
   const begun=await advanceDailyScan(db,{...options(),maxRequests:1});
   assert.equal(begun.day,'2026-12-11');
+  assert.equal(begun.slot,'06:00');
   assert.equal(begun.status,'running');
   assert.equal(begun.remaining,expectedRoots-1);
   assert.equal(begun.pagesProcessed,1);
@@ -90,7 +108,7 @@ try{
   await inFlight;
 
   // A prior process can stop after taking the lease without losing queued work.
-  db.sqlite.prepare('UPDATE radar_daily_scan_runs SET lease_token=?,lease_until=1 WHERE id=?').run('orphan',begun.id);
+  db.sqlite.prepare('UPDATE radar_timed_scan_runs SET lease_token=?,lease_until=1 WHERE id=?').run('orphan',begun.id);
   const first=await finish();
   assert.equal(first.status,'complete');
   assert.equal(first.remaining,0);
@@ -104,12 +122,15 @@ try{
   assert.equal(onFirstDay.observed,2);
   assert.equal(onFirstDay.matched,0);
   assert.equal(onFirstDay.rows[0].previousPrice,null);
+  assert.equal((await dailyScanChanges(runQuery(first.id,'tgdd','prices'),db)).previousAvailable,false);
   assert.equal((await dailyScanChanges(dayQuery(first.day,'used'),db)).rows.length,0);
 
-  time=time2;
+  time=evening1;
   counts.clear();
   const second=await finish();
-  assert.equal(second.day,'2026-12-12');
+  assert.equal(second.day,first.day);
+  assert.equal(second.slot,'21:10');
+  assert.notEqual(second.id,first.id);
   assert.equal(second.status,'partial');
   assert.equal(second.failed,1);
   assert(second.errors[0].label.includes('Máy giặt'));
@@ -117,6 +138,8 @@ try{
   assert.deepEqual(second.counts,first.counts);
   const tgdd=await dailyScanChanges(dayQuery(second.day,'tgdd'),db);
   assert.equal(tgdd.previousDay,first.day);
+  assert.equal(tgdd.previousSlot,'06:00');
+  assert.equal(tgdd.previousAvailable,true);
   assert.equal(tgdd.matched,2);
   assert.deepEqual(tgdd.rows.map(r=>r.delta),[200000,-100000]);
   assert.equal((await dailyScanChanges(dayQuery(second.day,'dmx'),db)).rows.length,0);
@@ -124,14 +147,72 @@ try{
   assert.equal(used.matched,1);
   assert.equal(used.rows[0].previousPrice,500000);
   assert.equal(used.rows[0].deltaPercent,-20);
+  const originalMorning=await dailyScanChanges(runQuery(first.id,'tgdd','prices'),db);
+  assert.equal(originalMorning.rows[0].price,1000000);
   const page=dayQuery(second.day,'tgdd','prices');
   page.searchParams.set('limit','1');
   assert.equal((await dailyScanChanges(page,db)).hasMore,true);
   page.searchParams.set('offset','1');
   assert.equal((await dailyScanChanges(page,db)).hasMore,false);
   await assert.rejects(()=>dailyScanChanges(dayQuery('2026-02-31','tgdd'),db),{status:400});
-  assert.deepEqual((await listDailyScanRuns(db)).runs.map(r=>r.day),[second.day,first.day]);
-  console.log('Daily scan covers all configured sources; resumes leases, paginates used models/units, retries, records partials, and compares only matching scheduled snapshots.');
+  time=time2;
+  counts.clear();
+  const third=await finish();
+  const morningChanges=await dailyScanChanges(runQuery(third.id,'tgdd'),db);
+  assert.equal(morningChanges.previousDay,second.day);
+  assert.equal(morningChanges.previousSlot,'21:10');
+  assert.equal(morningChanges.matched,2);
+  assert.equal(morningChanges.rows.length,0);
+  assert.deepEqual((await listDailyScanRuns(db)).runs.map(r=>r.id),[third.id,second.id,first.id,trialId]);
+
+  // Rank only >=20% against the original price. Prefer the stronger retailer for a duplicate new SKU.
+  const insert=db.sqlite.prepare(`INSERT INTO radar_timed_scan_prices
+    (run_id,source,item_id,product_code,category,product_group,group_key,name,price,original,checked_at,url)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,'')`);
+  function price(run,source,code,marketPrice,original,group,itemId=code){
+    insert.run(run,source,itemId,code,group,group,group.toLocaleLowerCase('vi'),group+' '+code,
+      marketPrice,original,new Date(time).toISOString());
+  }
+  const ranking=[
+    ['tgdd','100011',500,1000,'Điện thoại'],
+    ['dmx','100011',450,1000,'điện thoại'],
+    ['tgdd','100012',1000,2000,'Điện thoại'],
+    ['dmx','100013',500,1000,'Điện thoại'],
+    ['tgdd','100014',700,1000,'Điện thoại'],
+    ['tgdd','100015',800,1000,'Điện thoại'],
+    ['tgdd','100016',750,1000,'Điện thoại'],
+    ['dmx','100021',700,1000,'Tai nghe'],
+    ['dmx','100022',800,1000,'Tai nghe'],
+    ['dmx','100023',801,1000,'Tai nghe'],
+    ['dmx','100024',150,1000,'Cáp'],
+    ['dmx','100025',100,null,'Cáp'],
+    ['used','100011',350,1000,'Điện thoại','102'],
+    ['used','100011',500,1000,'Điện thoại','103']
+  ];
+  for(const values of ranking)price(third.id,...values);
+  price(second.id,'dmx','100011',500,1000,'Điện thoại');
+  price(second.id,'tgdd','100012',1100,2000,'Điện thoại');
+  const deals=await dailyScanChanges(runQuery(third.id,'all','deals'),db);
+  assert.equal(deals.total,3);
+  assert.equal(deals.groups[0].kind,'used');
+  assert.equal(deals.groups[0].rows.length,2);
+  assert.deepEqual(deals.groups[0].rows.map(row=>row.itemId),['102','103']);
+  const phone=deals.groups.find(group=>group.kind==='new'&&group.group.toLocaleLowerCase('vi')==='điện thoại');
+  assert.equal(phone.total,6);
+  assert.equal(phone.rows.length,5);
+  assert.deepEqual(phone.rows.map(row=>row.productCode),['100011','100012','100013','100014','100016']);
+  assert.equal(phone.rows[0].source,'dmx');
+  assert.equal(phone.rows[0].previousPrice,500);
+  assert.equal(phone.rows[0].delta,-50);
+  assert.equal(phone.rows[0].discountPercent,55);
+  assert.equal(phone.rows[1].discountAmount,1000);
+  assert.equal(deals.groups[2].rows.at(-1).discountPercent,20);
+  const paged=await dailyScanChanges(runQuery(third.id,'all','deals',{perGroup:2,limit:1,offset:1}),db);
+  assert.equal(paged.groups.length,1);
+  assert.equal(paged.groups[0].rows.length,2);
+  assert.equal(paged.hasMore,true);
+  await assert.rejects(()=>dailyScanChanges(runQuery(third.id,'all','deals',{perGroup:6}),db),{status:400});
+  console.log('Timed scans retain both daily slots and legacy data, resume leases, cover all sources, compare exact preceding slots, and rank 2–5 discounts of at least 20% per group.');
 }finally{
   db.close();
 }
