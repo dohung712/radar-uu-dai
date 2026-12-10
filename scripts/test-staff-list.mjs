@@ -23,3 +23,10 @@ const wrapped=run('staffLines($("poster-canvas").getContext("2d"),longName,650)'
 el('poster-layout').value='single';run('drawPoster()');assert.equal(el('poster-canvas').width,1080);assert.equal(el('poster-canvas').height,1350);
 run('selectedRevision++;renderPosterControls()');assert(el('share-poster').disabled);assert(el('download-poster').disabled);
 console.log('10/20/30 display and selection, one-image staff list, pagination, actual 14 rows, full names, prices and stale-export guards passed');
+
+// Enlargement is reversible and must not alter the exported canvas or cached PNG.
+let pressed='false',zoom=false;el('poster-zoom').getAttribute=()=>pressed;el('poster-zoom').setAttribute=(name,value)=>{pressed=value};el('poster-preview').classList.toggle=(name,value)=>{zoom=value};
+const before=[el('poster-canvas').width,el('poster-canvas').height];
+el('poster-zoom').onclick();assert.equal(pressed,'true');assert.equal(zoom,true);assert.equal(el('poster-zoom').textContent,'Thu gọn ảnh');
+el('poster-zoom').onclick();assert.equal(pressed,'false');assert.equal(zoom,false);assert.deepEqual([el('poster-canvas').width,el('poster-canvas').height],before);
+console.log('Preview zoom toggles without changing export dimensions');

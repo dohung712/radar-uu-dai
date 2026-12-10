@@ -219,3 +219,5 @@ $('share-poster').onclick=sharePoster;
 $('close-save-panel').onclick=()=>{$('poster-save-panel').hidden=true;$('poster-canvas').hidden=!posterValid()};
 
 $('poster-layout').onchange=()=>{posterPage=0;if(!$('poster-layout').value.startsWith('list-')&&posterProducts.some(p=>p.image&&!posterImages.has(p.code)))createPoster();else drawPoster()};
+
+$('poster-zoom').onclick=()=>{const button=$('poster-zoom'),zoomed=button.getAttribute('aria-pressed')!=='true';button.setAttribute('aria-pressed',String(zoomed));$('poster-preview').classList.toggle('zoomed',zoomed);button.textContent=zoomed?'Thu gọn ảnh':'Phóng to để đọc giá'};
