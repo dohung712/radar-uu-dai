@@ -1,4 +1,5 @@
 import {api} from './core.mjs';
+import {usedApi} from './used.mjs';
 function historyStorage(db,id='tgdd'){if(!['tgdd','dmx'].includes(id))throw Error('Nguồn giá không hợp lệ');const table=id==='dmx'?'radar_dmx_prices':'radar_prices';return {prepare:sql=>db.prepare(sql.replaceAll('radar_prices',table)),batch:statements=>db.batch(statements)}}
 export function historyDate(value=Date.now()){return new Date(new Date(value).getTime()+7*3600000).toISOString().slice(0,10)}
 export async function recordPrices(db,products,checkedAt,retailerId='tgdd'){
@@ -32,6 +33,7 @@ export async function historyApi(url,db,now=Date.now()){
   return {today,date,direction,sort,rows,total:total.count,coverage:{...coverage,baseline:base.count},offset,nextOffset:offset+rows.length,hasMore:offset+rows.length<total.count};
 }
 export async function radarApi(url,ctx,env={}){
+  if(url.pathname.startsWith('/api/used/'))return usedApi(url,env.DB);
   if(url.pathname==='/api/price-history')return historyApi(url,env.DB);
   const result=await api(url,ctx);
   if(['/api/catalog','/api/product','/api/variants'].includes(url.pathname)){

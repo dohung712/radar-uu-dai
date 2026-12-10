@@ -82,7 +82,7 @@ $('cards').addEventListener('change',e=>{const input=e.target.closest('[data-sel
 $('select-filtered').onclick=()=>{
   const ps=unique([...displayedProducts.values()]).sort((a,b)=>compare(a,b));let added=0;
   for(const p of ps){if(selectedProducts.has(p.code))continue;if(selectedProducts.size>=MAX_SELECTED_PRODUCTS)break;selectedProducts.set(p.code,{...p});added++}
-  selectionChanged();render();$('selection-feedback').textContent='Đã thêm '+added+' sản phẩm theo thứ tự xếp hạng hiện tại. Đang chọn '+selectedProducts.size+' / 30 sản phẩm. Bấm Xuất ảnh danh sách để tạo bảng giá cho nhân viên.';
+  selectionChanged();render();$('selection-feedback').textContent='Đã thêm '+added+' sản phẩm theo thứ tự xếp hạng hiện tại. Đang chọn '+selectedProducts.size+' / 30 sản phẩm. Bấm 1. Ảnh triển khai nội bộ để tạo bảng giá cho nhân viên.';
 };
 $('clear-selection').onclick=()=>{selectedProducts.clear();selectionProblems.clear();selectionChanged();render()};
 $('selected-list').onclick=e=>{const b=e.target.closest('[data-remove-selected]');if(b){selectedProducts.delete(b.dataset.removeSelected);selectionProblems.delete(b.dataset.removeSelected);selectionChanged();render()}};

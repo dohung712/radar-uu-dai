@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 fs.mkdirSync('dist/server',{recursive:true});fs.mkdirSync('dist/.openai',{recursive:true});
 const core=fs.readFileSync('worker/delivery.mjs','utf8').replaceAll('export ','')+'\n'+fs.readFileSync('worker/dmx-categories.mjs','utf8').replaceAll('export ','')+'\n'+fs.readFileSync('worker/scan-groups.mjs','utf8').replaceAll('export ','')+'\n'+fs.readFileSync('worker/core.mjs','utf8').replace("import {SCAN_GROUPS} from './scan-groups.mjs';",'').replace("import {DMX_SECTORS,DMX_GROUPS} from './dmx-categories.mjs';",'').replace("import {DELIVERY_DESTINATION,qualifyDelivery} from './delivery.mjs';",'').replaceAll('export ','')+'\n'+fs.readFileSync('worker/product-image.mjs','utf8').replaceAll('export ','')+'\n'+fs.readFileSync('worker/access.mjs','utf8').replaceAll('export ','');
-const historyCore=fs.readFileSync('worker/history.mjs','utf8').replace("import {api} from './core.mjs';",'').replaceAll('export ','');
+const usedCore=fs.readFileSync('worker/used.mjs','utf8').replace("import {cached} from './core.mjs';",'').replaceAll('export ','');
+const historyCore=fs.readFileSync('worker/history.mjs','utf8').replace("import {api} from './core.mjs';",'').replace("import {usedApi} from './used.mjs';",'').replaceAll('export ','');
 const filters=fs.readFileSync('worker/filters.mjs','utf8').replaceAll('export ','');
 const content=fs.readFileSync('worker/content.mjs','utf8').replaceAll('export ','');
-const composer=fs.readFileSync('worker/composer.mjs','utf8')+'\n'+fs.readFileSync('worker/poster.mjs','utf8')+'\n'+fs.readFileSync('worker/history-client.mjs','utf8')+'\n'+fs.readFileSync('worker/retailer-client.mjs','utf8');
+const composer=fs.readFileSync('worker/composer.mjs','utf8')+'\n'+fs.readFileSync('worker/poster.mjs','utf8')+'\n'+fs.readFileSync('worker/history-client.mjs','utf8')+'\n'+fs.readFileSync('worker/retailer-client.mjs','utf8')+'\n'+fs.readFileSync('worker/used-client.mjs','utf8');
 const client=fs.readFileSync('worker/client.mjs','utf8').replace('/* FILTER_FUNCTIONS */',filters).replace('/* CONTENT_FUNCTIONS */',content).replace('/* COMPOSER_SCRIPT */',composer);
 const html=fs.readFileSync('worker/ui.html','utf8').replace('/* CLIENT_SCRIPT */',client),accessHtml=fs.readFileSync('worker/access-ui.html','utf8');
 const zipPath='assets/radar-windows.zip',zip=fs.existsSync(zipPath)?fs.readFileSync(zipPath).toString('base64'):'';
-fs.writeFileSync('dist/server/index.js',core+'\n'+historyCore+'\nconst HTML='+JSON.stringify(html)+';\nconst ACCESS_HTML='+JSON.stringify(accessHtml)+';\nconst WINDOWS_ZIP='+JSON.stringify(zip)+`;\n
+fs.writeFileSync('dist/server/index.js',core+'\n'+usedCore+'\n'+historyCore+'\nconst HTML='+JSON.stringify(html)+';\nconst ACCESS_HTML='+JSON.stringify(accessHtml)+';\nconst WINDOWS_ZIP='+JSON.stringify(zip)+`;\n
 export default {async fetch(request,env={},ctx={}){
   const url=new URL(request.url);let viewer=null;
   if(env.ACCESS_AUTH_REQUIRED!=='0'){

@@ -16,6 +16,8 @@ for(const label of ['Giá gốc','Giá bán','Tiết kiệm','Giảm %','10.000.
 element('result-limit').value='10';vm.runInContext('render()',context);assert.equal((element('cards').innerHTML.match(/data-select-product=/g)||[]).length,10);
 vm.runInContext('$("select-filtered").onclick()',context);assert.equal(vm.runInContext('selectedProducts.size',context),10);
 assert.equal(rankingTasks(context.fixture,'group','amount',10)[0].limit,10);
+// Valid source images are attached to each exact product code before marketing export.
+vm.runInContext('for(const p of fixture){p.image="https://cdn.tgdd.vn/fixture-"+p.code+".jpg";posterImages.set(p.code,{naturalWidth:100,naturalHeight:100})}',context);
 // Twenty validated products become five distinct four-product PNG pages.
 vm.runInContext('posterProducts=fixture.slice(0,20);posterShop={...DEFAULT_SHOP};posterRevision=selectedRevision;posterExpiresAt=Date.now()+60000;drawPoster()',context);
 assert(element('poster-counter').textContent.includes('Ảnh 1 / 5'));assert(drawn.includes('Tiết kiệm 2.000.000₫'));assert(drawn.includes('−20%'));assert(!element('download-poster').disabled);

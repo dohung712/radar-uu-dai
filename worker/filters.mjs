@@ -11,12 +11,13 @@ export function compareProducts(a,b,sort='percent'){
   if(!sort.endsWith('-asc'))value=-value;
   return value||b.amount-a.amount||a.price-b.price||String(a.code).localeCompare(String(b.code));
 }
-export const QUICK_PERCENT_PRESETS=[['','Tất cả'],['10','Từ 10%'],['20','Từ 20%'],['30','Từ 30%'],['50','Từ 50%']];
+export const QUICK_PERCENT_PRESETS=[['','Tất cả'],['10','Từ 10%'],['20','Từ 20%'],['gt30','Trên 30%'],['gt40','Trên 40%'],['gt50','Trên 50%'],['gt60','Trên 60%']];
+export function percentPreset(value){const text=String(value||''),strict=text.startsWith('gt');return {minPercent:Number(strict?text.slice(2):text)||0,strictPercent:strict}}
 export const QUICK_AMOUNT_PRESETS=[['','Tất cả'],['500000','Từ 500 nghìn'],['1000000','Từ 1 triệu'],['2000000','Từ 2 triệu'],['5000000','Từ 5 triệu'],['10000000','Từ 10 triệu']];
 export const PRICE_BANDS={all:{label:'Tất cả',min:0,max:Infinity},under1:{label:'Dưới 1 triệu',min:0,max:1000000},'1to3':{label:'1–3 triệu',min:1000000,max:3000000},'3to5':{label:'3–5 triệu',min:3000000,max:5000000},'5to10':{label:'5–10 triệu',min:5000000,max:10000000},'10to20':{label:'10–20 triệu',min:10000000,max:20000000},'20to30':{label:'20–30 triệu',min:20000000,max:30000000},from30:{label:'Từ 30 triệu',min:30000000,max:Infinity}};
 export function filterProducts(products,scope={}){
   const band=Object.hasOwn(PRICE_BANDS,scope.priceBand||'all')?PRICE_BANDS[scope.priceBand||'all']:PRICE_BANDS.all;
-  return products.filter(p=>(!scope.sector||scope.sector==='all'||p.sector===scope.sector)&&(!scope.group||p.group===scope.group)&&(!scope.brand||p.brand===scope.brand)&&(!scope.model||p.model===scope.model)&&(scope.discount==='discounted'?p.amount>0:scope.discount==='none'?!(p.amount>0):true)&&(!scope.minPercent||Number.isFinite(p.percent)&&p.percent>=scope.minPercent)&&(!scope.minAmount||Number.isFinite(p.amount)&&p.amount>=scope.minAmount)&&(band===PRICE_BANDS.all||Number.isFinite(p.price)&&p.price>=band.min&&p.price<band.max)&&matchesSearch(p,scope.query));
+  return products.filter(p=>(!scope.sector||scope.sector==='all'||p.sector===scope.sector)&&(!scope.group||p.group===scope.group)&&(!scope.brand||p.brand===scope.brand)&&(!scope.model||p.model===scope.model)&&(scope.discount==='discounted'?p.amount>0:scope.discount==='none'?!(p.amount>0):true)&&(!scope.minPercent||Number.isFinite(p.percent)&&(scope.strictPercent?p.percent>scope.minPercent:p.percent>=scope.minPercent))&&(!scope.minAmount||Number.isFinite(p.amount)&&p.amount>=scope.minAmount)&&(band===PRICE_BANDS.all||Number.isFinite(p.price)&&p.price>=band.min&&p.price<band.max)&&matchesSearch(p,scope.query));
 }
 export function facetOptions(products,scope={}){
   const sorted=values=>[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi',{numeric:true}));

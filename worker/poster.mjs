@@ -1,7 +1,11 @@
+const PROMOTION_KEY='radar-danang.promotion.v1';
+function promotionOptions(raw={}){const clean=(s,n)=>String(s??'').normalize('NFKC').replace(/[\r\n\t]+/g,' ').trim().slice(0,n);return {employeeName:clean(raw.employeeName,80),employeeContact:clean(raw.employeeContact,100),showTime:raw.showTime===true,timeText:clean(raw.timeText,120)}}
+function loadPromotionOptions(){try{return promotionOptions(JSON.parse(localStorage.getItem(PROMOTION_KEY))||{})}catch{return promotionOptions()}}
+let promoOptions=loadPromotionOptions(),promotionTimer=null;
 let posterPage=0,posterRevision=-1,posterExpiresAt=0,posterProducts=[],posterShop=null,posterLoading=false;
 const posterImages=new Map(),posterImageCache=new Map();
 let posterExport=null,posterExportJob=0,posterSharing=false;
-function posterExportKey(){return JSON.stringify([posterRevision,posterPage,$('poster-layout').value,posterExpiresAt])}
+function posterExportKey(){return JSON.stringify([posterRevision,posterPage,$('poster-layout').value,posterExpiresAt,promoOptions])}
 function posterExportCurrent(){return !!posterExport&&posterValid()&&posterExport.key===posterExportKey()}
 function discardPosterExport(){
   posterExportJob++;if(posterExport?.url)URL.revokeObjectURL(posterExport.url);posterExport=null;
@@ -110,63 +114,43 @@ function posterPhoto(c,p,x,y,w,h){
   else{c.fillStyle='#86909c';c.font='22px Arial, sans-serif';c.fillText('Ảnh chưa tải được',x+Math.max(0,(w-190)/2),y+h/2)}
 }
 function posterBadge(c,p,x,y,w=148,h=50){
-  const gold=posterGradient(c,x,y,x+w,y+h,[[0,'#ffe8b0'],[.5,'#edc568'],[1,'#d7a849']]);
-  c.save();c.shadowColor='#00000030';c.shadowBlur=12;c.shadowOffsetY=5;posterRound(c,x,y,w,h,h/2,gold);c.restore();
-  posterFitText(c,p.amount>0?'−'+pct(p.percent):'GIÁ BÁN',x+18,y+h*.7,w-36,h*.6,'#17212d');
+  if(!(p.amount>0))return;
+  c.save();c.shadowColor='#a6004540';c.shadowBlur=12;c.shadowOffsetY=5;posterRound(c,x,y,w,h,12,'#ec0055');c.restore();
+  posterFitText(c,'−'+pct(p.percent),x+16,y+h*.72,w-32,h*.63,'#ffffff');
 }
 function posterOldPrice(c,p,x,y,size,color){if(!(p.amount>0))return;const label='Giá gốc '+money(p.original);c.fillStyle=color;c.font=size+'px Arial, sans-serif';c.fillText(label,x,y);c.fillRect(x,y-size*.3,c.measureText(label).width,1)}
-function posterBackdrop(c){
-  c.fillStyle=posterGradient(c,0,0,1080,1350,[[0,'#080f1b'],[.45,'#142b43'],[1,'#080e19']]);c.fillRect(0,0,1080,1350);
-  const glow=c.createRadialGradient(940,130,5,940,130,630);glow.addColorStop(0,'#d7b36b20');glow.addColorStop(1,'#d7b36b00');c.fillStyle=glow;c.fillRect(0,0,1080,900);
-  c.strokeStyle='#e7ce9330';c.lineWidth=1;for(const r of [270,320,370]){c.beginPath();c.arc(1110,70,r,.5,Math.PI*1.5);c.stroke()}
-  c.strokeStyle='#ffffff08';for(let i=0;i<8;i++){c.beginPath();c.moveTo(-100,760+i*100);c.lineTo(1080,340+i*100);c.stroke()}
-}
-function posterHeader(c,single){
-  posterRound(c,48,47,7,32,3,'#e8c778');c.fillStyle='#f7f9fc';posterTitle(c,posterShop.name,72,72,936,27,1,'#f7f9fc');
-  c.fillStyle='#c2ad7c';c.font='700 17px Arial, sans-serif';c.fillText(posterProducts.some(p=>!(p.amount>0))?'TUYỂN CHỌN SẢN PHẨM  /  ĐÀ NẴNG':'TUYỂN CHỌN ƯU ĐÃI  /  ĐÀ NẴNG',48,120);
-  if(single){c.fillStyle='#f7f8fb';c.font='700 75px Arial, sans-serif';c.fillText(posterProducts.some(p=>!(p.amount>0))?'SẢN PHẨM':'ƯU ĐÃI',44,207);c.fillStyle='#efd394';c.fillText('ĐÁNG CHỌN.',44,282)}
-  else{c.fillStyle='#f7f8fb';c.font='700 60px Arial, sans-serif';c.fillText(posterProducts.some(p=>!(p.amount>0))?'SẢN PHẨM ĐÁNG CHỌN.':'ƯU ĐÃI ĐÁNG CHỌN.',44,201);c.fillStyle='#b8c7d6';c.font='20px Arial, sans-serif';c.fillText('Công nghệ yêu thích. Mức giá đáng tham khảo.',48,235)}
-}
+function posterBackdrop(c){c.fillStyle=posterGradient(c,0,0,1080,1350,[[0,'#ffed38'],[.5,'#ffda00'],[1,'#ffca00']]);c.fillRect(0,0,1080,1350);const glow=c.createRadialGradient(540,450,60,540,450,740);glow.addColorStop(0,'#fffbdc99');glow.addColorStop(1,'#fffbdc00');c.fillStyle=glow;c.fillRect(0,0,1080,1188)}
+function posterHeader(c,single){posterRound(c,232,30,616,65,32,'#111111');posterFitText(c,posterShop.name,258,73,564,28,'#ffdf00');if(!single)posterFitText(c,'ƯU ĐÃI NỔI BẬT',48,174,984,62,'#151515');if(promoOptions.showTime&&promoOptions.timeText){posterRound(c,48,single?105:191,984,32,16,'#fff6b7');posterFitText(c,promoOptions.timeText,66,single?128:214,948,19,'#7e2141')}}
 function posterFooter(c,ps,page,pages){
-  c.fillStyle='#080f1bd9';c.fillRect(0,1178,1080,172);c.fillStyle=posterGradient(c,48,0,1032,0,[[0,'#d9b66c'],[1,'#d9b66c10']]);c.fillRect(48,1178,984,2);
-  c.fillStyle='#c9af77';c.font='700 16px Arial, sans-serif';c.fillText(ps.some(p=>p.delivery?.eligible&&!p.stores?.length)?'ĐIỆN MÁY XANH · GIAO HÒA CƯỜNG, ĐÀ NẴNG <48H':'NGUỒN GIÁ: '+(ps[0]?.retailerName||'Thế Giới Di Động').toUpperCase()+' · TƯ VẤN TẠI CỬA HÀNG',48,1210);
-  c.fillStyle='#f4f7fb';posterText(c,posterShop.address,48,1245,984,'700 24px Arial, sans-serif',28,2);
-  if(posterShop.contact){c.fillStyle='#efd394';posterText(c,'Liên hệ: '+posterShop.contact,48,1300,984,'700 20px Arial, sans-serif',23,1)}
-  const oldest=ps.map(p=>p.priceCheckedAt).sort()[0];c.fillStyle='#93a4b8';posterText(c,'Giá ghi nhận '+contentTime(oldest)+'. Giá, ưu đãi và tồn hàng có thể thay đổi. Liên hệ cửa hàng để xác nhận trước khi đến.',48,1322,944,'15px Arial, sans-serif',18,2);
-  c.font='14px Arial, sans-serif';c.fillText((page+1)+'/'+pages,996,1339);
+  const contact=promoOptions.employeeContact||posterShop.contact||'';
+  if(promoOptions.employeeName||contact){posterRound(c,48,1131,984,52,14,'#fff9d9');if(promoOptions.employeeName&&contact){posterFitText(c,promoOptions.employeeName,68,1166,430,24,'#171717');posterFitText(c,contact,524,1166,486,30,'#cf004c')}else posterFitText(c,contact||promoOptions.employeeName,68,1166,940,29,'#cf004c')}
+  c.fillStyle='#111111';c.fillRect(0,1200,1080,150);posterFitText(c,posterShop.name,48,1243,984,25,'#ffdf00');posterTitle(c,posterShop.address,48,1285,984,27,2,'#ffffff');
 }
 function posterSingle(c,p){
-  c.save();c.shadowColor='#00000055';c.shadowBlur=40;c.shadowOffsetY=20;posterRound(c,48,322,984,430,32,'#fff');c.restore();
-  posterRound(c,72,346,180,29,14,'#f4f1e8');c.fillStyle='#8b7444';c.font='700 14px Arial, sans-serif';c.fillText('SẢN PHẨM NỔI BẬT',88,366);
-  posterPhoto(c,p,152,358,776,358);posterBadge(c,p,810,343,198,76);
-  posterTitle(c,p.name,48,810,984,40,3,'#f7f9fc');
-  posterOldPrice(c,p,52,945,27,'#94a6b9');c.fillStyle='#d1b36f';c.font='700 16px Arial, sans-serif';c.fillText(p.amount>0?'GIÁ SAU GIẢM':'GIÁ BÁN',52,986);
-  posterFitText(c,money(p.price),46,1074,986,94,'#f4d899');
-  posterRound(c,48,1101,984,48,12,'#ffffff0e');c.fillStyle='#dbe8ef';c.font='700 25px Arial, sans-serif';c.fillText(p.amount>0?'Tiết kiệm '+money(p.amount):p.original===null?'Chưa có giá gốc đối chiếu':'Không có giảm giá trực tiếp',66,1134);
-  if(p.warning){c.fillStyle='#d1b36f';posterText(c,p.warning,48,1168,984,'14px Arial, sans-serif',17,1)}
+  posterTitle(c,p.name,48,193,984,52,2,'#151515');c.save();c.shadowColor='#b28c0033';c.shadowBlur=24;c.shadowOffsetY=10;posterRound(c,48,278,984,562,32,'#ffffff');c.restore();posterPhoto(c,p,76,295,928,525);
+  c.save();c.shadowColor='#a3004740';c.shadowBlur=14;c.shadowOffsetY=9;posterRound(c,48,862,984,252,24,'#eb0055');c.restore();posterOldPrice(c,p,80,901,27,'#ffe5ec');c.fillStyle='#fff7aa';c.font='700 18px Arial, sans-serif';c.fillText(p.amount>0?'GIÁ KHUYẾN MÃI':'GIÁ BÁN',80,935);posterFitText(c,money(p.price),72,1033,928,104,'#ffffff');posterFitText(c,p.amount>0?'Tiết kiệm '+money(p.amount):p.original===null?'Chưa có giá gốc đối chiếu':'Không có giảm giá trực tiếp',80,1083,920,29,'#fff56b');posterBadge(c,p,806,878,202,65);if(p.warning){c.fillStyle='#fff1e9';posterText(c,p.warning,80,1103,920,'13px Arial, sans-serif',14,1)}
 }
-function posterSmall(c,p,x,y,h=430){
+function posterSmall(c,p,x,y,h=414){
   c.save();c.shadowColor='#00000030';c.shadowBlur=22;c.shadowOffsetY=12;posterRound(c,x,y,480,h,24,'#fff');c.restore();
-  posterPhoto(c,p,x+70,y+12,340,181);posterBadge(c,p,x+316,y+17,148,47);
-  posterTitle(c,p.name,x+24,y+225,432,25,3,'#17293e');
-  posterOldPrice(c,p,x+24,y+319,19,'#8b929b');c.fillStyle='#8d784e';c.font='700 12px Arial, sans-serif';c.fillText(p.amount>0?'GIÁ SAU GIẢM':'GIÁ BÁN',x+24,y+343);
-  posterFitText(c,money(p.price),x+20,y+386,440,45,'#142a41');
-  c.fillStyle='#526d62';c.font='700 21px Arial, sans-serif';c.fillText(p.amount>0?'Tiết kiệm '+money(p.amount):p.original===null?'Chưa có giá gốc đối chiếu':'Không có giảm giá trực tiếp',x+24,y+416);
+  posterPhoto(c,p,x+40,y+10,400,178);posterBadge(c,p,x+316,y+17,148,47);
+  posterTitle(c,p.name,x+24,y+216,432,26,2,'#171717');
+  posterOldPrice(c,p,x+24,y+279,19,'#777777');posterRound(c,x+12,y+292,456,110,15,'#eb0055');
+  posterFitText(c,money(p.price),x+24,y+347,432,46,'#ffffff');
+  posterFitText(c,p.amount>0?'Tiết kiệm '+money(p.amount):p.original===null?'Chưa có giá gốc đối chiếu':'Không có giảm giá trực tiếp',x+26,y+382,428,20,'#fff56b');
   if(p.warning){c.fillStyle='#8d784e';posterText(c,p.warning,x+24,y+h-5,432,'12px Arial, sans-serif',14,1)}
 }
 function posterWide(c,p,x,y,h=430){
   c.save();c.shadowColor='#00000030';c.shadowBlur=22;c.shadowOffsetY=12;posterRound(c,x,y,984,h,24,'#fff');c.restore();
   posterPhoto(c,p,x+26,y+66,332,h-90);posterBadge(c,p,x+24,y+20,148,47);
-  c.fillStyle='#8d784e';c.font='700 15px Arial, sans-serif';c.fillText(p.brand.toUpperCase(),x+397,y+48);
-  posterTitle(c,p.name,x+397,y+92,560,31,4,'#17293e');posterOldPrice(c,p,x+397,y+243,21,'#8b929b');
-  c.fillStyle='#8d784e';c.font='700 13px Arial, sans-serif';c.fillText(p.amount>0?'GIÁ SAU GIẢM':'GIÁ BÁN',x+397,y+275);posterFitText(c,money(p.price),x+391,y+335,566,60,'#142a41');
-  c.fillStyle='#526d62';c.font='700 24px Arial, sans-serif';c.fillText(p.amount>0?'Tiết kiệm '+money(p.amount):p.original===null?'Chưa có giá gốc đối chiếu':'Không có giảm giá trực tiếp',x+397,y+376);
+  posterTitle(c,p.name,x+397,y+57,560,34,3,'#171717');posterOldPrice(c,p,x+397,y+211,23,'#777777');
+  posterRound(c,x+388,y+230,574,145,18,'#eb0055');posterFitText(c,money(p.price),x+403,y+304,542,62,'#ffffff');
+  posterFitText(c,p.amount>0?'Tiết kiệm '+money(p.amount):p.original===null?'Chưa có giá gốc đối chiếu':'Không có giảm giá trực tiếp',x+408,y+349,534,24,'#fff56b');
   if(p.warning){c.fillStyle='#8d784e';posterText(c,p.warning,x+397,y+h-12,560,'13px Arial, sans-serif',15,1)}
 }
 function drawPoster(){
   renderPosterControls();if(!posterValid())return;
   const canvas=$('poster-canvas');canvas.hidden=false;
-  $('poster-title').textContent=$('poster-layout').value.startsWith('list-')?'Ảnh danh sách cho nhân viên':'Ảnh truyền thông';
+  $('poster-title').textContent=$('poster-layout').value.startsWith('list-')?'Triển khai nội bộ · Danh sách giá':'Truyền thông · Ảnh đăng Facebook / Zalo';
   const limit=posterPerPage(),batch=posterProducts.slice(posterPage*limit,posterPage*limit+limit).map(contentFacts),pages=Math.ceil(posterProducts.length/limit);
   if($('poster-layout').value.startsWith('list-')){
     try{drawStaffList(canvas,batch,pages);$('poster-counter').textContent='Ảnh danh sách '+(posterPage+1)+' / '+pages+' · '+batch.length+' sản phẩm trên ảnh · '+posterProducts.length+' sản phẩm đủ dữ liệu';preparePosterExport()}
@@ -175,11 +159,12 @@ function drawPoster(){
   canvas.width=1080;canvas.height=1350;const c=canvas.getContext('2d');
   c.clearRect(0,0,1080,1350);posterBackdrop(c);posterHeader(c,batch.length===1);
   if(batch.length===1)posterSingle(c,batch[0]);
-  else if(batch.length===2){posterWide(c,batch[0],48,266);posterWide(c,batch[1],48,720)}
-  else if(batch.length===3){posterWide(c,batch[0],48,266,408);posterSmall(c,batch[1],48,698,456);posterSmall(c,batch[2],552,698,456)}
-  else batch.forEach((p,i)=>posterSmall(c,p,48+(i%2)*504,266+Math.floor(i/2)*454));
+  else if(batch.length===2){posterWide(c,batch[0],48,244,414);posterWide(c,batch[1],48,674,414)}
+  else if(batch.length===3){posterWide(c,batch[0],48,244,396);posterSmall(c,batch[1],48,666,414);posterSmall(c,batch[2],552,666,414)}
+  else batch.forEach((p,i)=>posterSmall(c,p,48+(i%2)*504,244+Math.floor(i/2)*430));
   posterFooter(c,posterProducts,posterPage,pages);
   $('poster-counter').textContent='Ảnh '+(posterPage+1)+' / '+pages+' · '+batch.length+' sản phẩm trên ảnh · '+posterProducts.length+' sản phẩm đủ dữ liệu';
+  if(batch.some(p=>!p.image||!posterImages.has(p.code))){discardPosterExport();$('poster-feedback').textContent='Chưa có đúng ảnh nguồn của một số sản phẩm trên ảnh này. Bấm Cập nhật giá và tạo lại ảnh; bản nội bộ vẫn xuất được khi thiếu ảnh.';renderPosterControls();return}
   preparePosterExport();
 }
 function loadPosterImage(p){
@@ -200,11 +185,11 @@ async function createPoster(){
   try{if(!$('poster-layout').value.startsWith('list-'))await pool(posterProducts,3,async p=>{const img=await loadPosterImage(p);if(img)posterImages.set(p.code,img)})}finally{posterLoading=false}
   if(revision!==selectedRevision||posterRevision!==revision){renderPosterControls();return}
   const missing=posterProducts.length-posterImages.size;
-  $('poster-feedback').textContent=$('poster-layout').value.startsWith('list-')?'Đã xác minh '+posterProducts.length+'/'+selectedProducts.size+' sản phẩm. Xuất bảng giá đầy đủ; không cần tải ảnh sản phẩm.'+(posterProducts.length<selectedProducts.size?' Các sản phẩm chưa đủ dữ liệu không được đưa vào ảnh; mở Tạo nội dung để xem chi tiết.':''):'Đã kiểm tra '+posterProducts.length+' sản phẩm · tải được '+posterImages.size+' ảnh.'+(missing?' '+missing+' ảnh chưa tải được; ảnh xuất có ô thông báo. Bấm cập nhật để thử lại.':' Có thể tải PNG để đăng Facebook, Zalo.');
+  $('poster-feedback').textContent=$('poster-layout').value.startsWith('list-')?'Đã xác minh '+posterProducts.length+'/'+selectedProducts.size+' sản phẩm. Xuất bảng giá đầy đủ; không cần tải ảnh sản phẩm.'+(posterProducts.length<selectedProducts.size?' Các sản phẩm chưa đủ dữ liệu không được đưa vào ảnh; mở Tạo nội dung để xem chi tiết.':''):'Đã kiểm tra '+posterProducts.length+' sản phẩm · tải được '+posterImages.size+' ảnh.'+(missing?' '+missing+' ảnh chưa tải được; chưa cho tải ảnh truyền thông thiếu ảnh nguồn. Bấm cập nhật để thử lại.':' Có thể tải PNG để đăng Facebook, Zalo.');
   drawPoster();
 }
-$('open-poster').onclick=()=>{if(!selectedProducts.size)return;$('poster-dialog').showModal();createPoster()};
-$('open-list-poster').onclick=()=>{if(!selectedProducts.size)return;$('poster-layout').value='list-'+Math.min(30,displayLimit());$('poster-dialog').showModal();createPoster()};
+$('open-poster').onclick=()=>{if(!selectedProducts.size)return;applyPosterPurpose('marketing');$('poster-dialog').showModal();createPoster()};
+$('open-list-poster').onclick=()=>{if(!selectedProducts.size)return;applyPosterPurpose('internal');$('poster-dialog').showModal();createPoster()};
 $('refresh-poster').onclick=createPoster;
 $('close-poster').onclick=()=>$('poster-dialog').close();
 $('poster-dialog').onclick=e=>{if(e.target===$('poster-dialog'))$('poster-dialog').close()};
@@ -221,3 +206,9 @@ $('close-save-panel').onclick=()=>{$('poster-save-panel').hidden=true;$('poster-
 $('poster-layout').onchange=()=>{posterPage=0;if(!$('poster-layout').value.startsWith('list-')&&posterProducts.some(p=>p.image&&!posterImages.has(p.code)))createPoster();else drawPoster()};
 
 $('poster-zoom').onclick=()=>{const button=$('poster-zoom'),zoomed=button.getAttribute('aria-pressed')!=='true';button.setAttribute('aria-pressed',String(zoomed));$('poster-preview').classList.toggle('zoomed',zoomed);button.textContent=zoomed?'Thu gọn ảnh':'Phóng to để đọc giá'};
+
+function applyPosterPurpose(mode){const internal=mode==='internal',previous=$('poster-layout').value;$('poster-purpose').value=internal?'internal':'marketing';$('poster-marketing-options').hidden=internal;const values=internal?['list-10','list-20','list-30']:['single','collection'];$('poster-layout').innerHTML=values.map(v=>'<option value="'+v+'">'+(v==='single'?'Một sản phẩm · ảnh nổi bật':v==='collection'?'Bộ ưu đãi · tối đa 4 sản phẩm/ảnh':'Danh sách '+v.slice(5)+' sản phẩm/ảnh')+'</option>').join('');$('poster-layout').value=values.includes(previous)?previous:internal?'list-'+Math.min(30,displayLimit()):'single';posterPage=0}
+function updatePromotionOptions(immediate=false){promoOptions=promotionOptions({employeeName:$('poster-employee-name').value,employeeContact:$('poster-employee-contact').value,showTime:$('poster-show-time').checked,timeText:$('poster-time-text').value});try{localStorage.setItem(PROMOTION_KEY,JSON.stringify(promoOptions))}catch{}clearTimeout(promotionTimer);renderPosterControls();if(posterValid()){if(immediate===true)drawPoster();else promotionTimer=setTimeout(()=>{if(posterValid())drawPoster()},250)}}
+$('poster-employee-name').value=promoOptions.employeeName;$('poster-employee-contact').value=promoOptions.employeeContact;$('poster-show-time').checked=promoOptions.showTime;$('poster-time-text').value=promoOptions.timeText;
+for(const id of ['poster-employee-name','poster-employee-contact','poster-time-text'])$(id).oninput=updatePromotionOptions;$('poster-show-time').onchange=()=>updatePromotionOptions(true);
+$('poster-purpose').onchange=()=>{applyPosterPurpose($('poster-purpose').value);$('poster-layout').onchange()};if($('poster-layout').value)applyPosterPurpose($('poster-layout').value.startsWith('list-')?'internal':'marketing');
