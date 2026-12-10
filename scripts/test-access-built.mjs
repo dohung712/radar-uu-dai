@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {localAccessDB} from './local-access-db.mjs';
+const {default:worker}=await import('../dist/server/index.js?test='+Date.now());
+const DB=localAccessDB(),env={ACCESS_AUTH_REQUIRED:'1',ACCESS_SETUP_ALLOWED:'1',RADAR_ACCESS_PEPPER:'fixture-only-testing-pepper-not-production',DB},origin='https://radar.test';
+const call=(path,{method='GET',data,cookie,owner=false,csrf}={})=>worker.fetch(new Request(origin+path,{method,headers:{...(data?{'Content-Type':'application/json',Origin:origin}:{}),...(cookie?{Cookie:cookie}:{}),...(owner?{'oai-authenticated-user-email':'dohung712@gmail.com'}:{}),...(csrf?{'X-Radar-CSRF':csrf}:{})},...(data?{body:JSON.stringify(data)}:{})}),env,{});
+try{
+ assert.equal((await worker.fetch(new Request(origin+'/api/config'),{},{})).status,503);
+ assert.equal((await call('/')).status,303);for(const path of ['/api/config','/api/catalog?sector=dtdd','/api/product?sector=dtdd&code=0131491005412','/product-image?url=https://cdn.tgdd.vn/test.jpg','/download/radar-windows.zip'])assert.equal((await call(path)).status,401);
+ const setup=await call('/auth/setup',{method:'POST',data:{password:'Fixture-only-setup-1234'},owner:true});assert.equal(setup.status,200);const admin=setup.headers.get('set-cookie').split(';')[0];
+ const me=await (await call('/auth/me',{cookie:admin})).json();const invite=await (await call('/auth/admin/invite',{method:'POST',cookie:admin,csrf:me.csrf,data:{email:'viewer@example.com'}})).json();
+ const token=new URLSearchParams(new URL(invite.link).hash.slice(1)).get('token');const activated=await call('/auth/activate',{method:'POST',data:{token,password:'Fixture-only-viewer-1234'}});const viewer=activated.headers.get('set-cookie').split(';')[0];
+ const page=await call('/',{cookie:viewer});assert.equal(page.status,200);const html=await page.text();assert(html.includes('viewer@example.com'));assert(!html.includes('Quản trị quyền email'));assert(html.includes('id="share-poster"'));assert.equal(page.headers.get('cache-control'),'no-store');
+ assert.equal((await call('/api/config',{cookie:viewer})).status,200);assert.equal((await call('/download/radar-windows.zip',{cookie:viewer})).status,403);assert.equal((await call('/admin',{cookie:viewer})).status,403);
+ const adminPage=await (await call('/',{cookie:admin})).text();assert(adminPage.includes('Quản trị quyền email'));
+ await call('/auth/admin/revoke',{method:'POST',cookie:admin,csrf:me.csrf,data:{email:'viewer@example.com'}});assert.equal((await call('/api/config',{cookie:viewer})).status,401);
+ // The login/invite UI is valid module JavaScript, and there is no public registration endpoint.
+ const portal=fs.readFileSync('worker/access-ui.html','utf8');const script=portal.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
+ const vm=await import('node:vm');new vm.SourceTextModule(script);assert.equal((await call('/auth/register',{method:'POST',cookie:admin,csrf:me.csrf,data:{email:'random@example.com'}})).status,404);
+ console.log('Built Worker gates HTML/API/images/downloads, preserves authenticated tool, blocks viewer admin/download, revokes sessions; portal script compiles');
+}finally{DB.close()}

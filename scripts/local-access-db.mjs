@@ -1,0 +1,8 @@
+import {DatabaseSync} from 'node:sqlite';
+import fs from 'node:fs';
+export function localAccessDB(filename=':memory:'){
+  const sqlite=new DatabaseSync(filename);
+  if(!sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='radar_users'").get())sqlite.exec(fs.readFileSync('drizzle/0000_access.sql','utf8'));
+  function prepared(sql,args=[]){return {sql,args,bind(...args){return prepared(sql,args)},async first(){return sqlite.prepare(sql).get(...args)||null},async all(){return {results:sqlite.prepare(sql).all(...args)}},async run(){const info=sqlite.prepare(sql).run(...args);return {success:true,meta:{changes:Number(info.changes)}}}}}
+  return {sqlite,prepare:prepared,async batch(statements){sqlite.exec('BEGIN IMMEDIATE');try{const results=[];for(const statement of statements)results.push(await statement.run());sqlite.exec('COMMIT');return results}catch(e){sqlite.exec('ROLLBACK');throw e}},close(){sqlite.close()}};
+}
