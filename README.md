@@ -106,3 +106,11 @@ Chỉ chứa mã nguồn, kiểm thử và hướng dẫn. Không chứa tài kh
 - Lưu giá bán cuối cùng ghi nhận trong từng ngày theo múi giờ Việt Nam, cùng mã sản phẩm. Không lấy giá gốc làm giá hôm qua, không coi thiếu bản ghi là 0, không suy đoán hay truy hồi lịch sử trước khi cài. Phạm vi so sánh là những nhóm/ngành đã quét; không tự quét nền.
 - Bản web dùng D1 (migration drizzle/0001_price_history.sql), chia sẻ lịch sử giữa các thiết bị được cấp quyền. Bản độc lập dùng SQLite tại data/price-history.sqlite trên từng laptop, giữ sau khi đóng/mở; không tự đồng bộ với web. Không gửi file dữ liệu kèm mã nguồn hoặc bản đóng gói.
 - Hôm nay phải có giá đã lưu và ngày đối chiếu phải có bản ghi cùng mã. Lần quét dùng bộ đệm tối đa 2 phút; lịch sử giữ đúng giờ đọc nguồn. Lỗi lưu lịch sử được báo riêng, không che giá đọc thành công. Giá hiện tại trong bảng là giá hôm nay đã ghi nhận, có giờ đọc; muốn mới hơn hãy quét lại.
+
+## Quét Điện Máy Xanh khi cần
+
+- Chọn **Nguồn quét giá → Điện Máy Xanh**, chọn ngành/nhóm rồi bấm **Quét**. Đổi nguồn chỉ tải danh mục lựa chọn, không tự quét giá và không mở bộ quét nền. Mặc định vẫn là Thế Giới Di Động.
+- Hỗ trợ 30 danh mục điện máy/gia dụng đã đối chiếu API công khai: tủ lạnh, máy giặt, điều hòa, tivi, máy sấy, tủ đông/mát, bình nóng lạnh, máy rửa bát, lọc nước, nồi cơm, lọc khí, bếp, hút bụi/robot, nồi chiên, ấm siêu tốc, lò, xay ép, quạt, bàn là, sấy tóc và cây nước nóng lạnh. Các nhóm theo đúng phân loại nguồn. Các danh mục khác của DMX chưa nằm trong phạm vi này.
+- Tồn Đà Nẵng đối chiếu bằng siteId=2; dữ liệu giá, chi tiết, cache và lịch sử tách khỏi TGDD (siteId=1). Migration 0002_dmx_prices.sql thêm bảng mới, giữ nguyên lịch sử TGDD. Đổi nguồn xóa kết quả/lựa chọn/bản nháp đang xem; cài đặt cửa hàng giữ nguyên.
+- Giữ cách tính giá bán thông thường, không cộng voucher/quà/thu cũ hay lấy kịch bản ưu đãi theo giờ có điều kiện làm giá thường. Có thể tìm model không giảm giá; có nhóm (ví dụ tivi) có giá khuyến mãi theo kịch bản riêng nên bảng giá thường có thể không ghi nhận giảm.
+- Top50/100, dò thêm, so sánh theo ngày, CSV, nội dung và PNG dùng nguồn đang chọn. CSV/nội dung/ảnh ghi rõ nguồn giá; địa chỉ mặc định của cửa hàng vẫn giữ nguyên. Giá DMX là giá tham khảo nguồn, cần xác nhận giá áp dụng tại cửa hàng trước khi tư vấn/chốt đơn.

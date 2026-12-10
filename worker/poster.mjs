@@ -80,7 +80,7 @@ function drawStaffList(canvas,batch,pages){
   c.fillStyle='#11243a';c.fillRect(0,0,1600,tableTop);c.fillStyle='#ffd34e';c.font='700 24px Arial, sans-serif';c.fillText('RADAR ƯU ĐÃI · DANH SÁCH CHO NHÂN VIÊN',48,52);
   posterFitText(c,posterShop.name,48,104,1504,34,'#ffffff');c.fillStyle='#d7e4f2';c.font='24px Arial, sans-serif';
   c.fillText(batch.length+' sản phẩm · Đã xác nhận còn hàng tại Đà Nẵng · Ảnh '+(posterPage+1)+'/'+pages,48,154);
-  c.font='21px Arial, sans-serif';c.fillText('Đọc theo thứ tự sản phẩm đã chọn. Giá và mức giảm được kiểm tra lại trước khi xuất.',48,197);
+  c.font='21px Arial, sans-serif';c.fillText('Nguồn giá: '+(batch[0]?.retailerName||'Thế Giới Di Động')+' · Liên hệ cửa hàng xác nhận giá áp dụng.',48,197);
   c.fillStyle='#dbe6f2';c.fillRect(40,tableTop,1520,headerHeight);c.font='700 23px Arial, sans-serif';c.fillStyle='#243e5b';
   for(const [label,x]of [['STT',52],['Tên sản phẩm',122],['Giá gốc',822],['Giá bán',1060],['Tiền giảm / %',1300]])c.fillText(label,x,tableTop+40);
   let y=tableTop+headerHeight;
@@ -129,7 +129,7 @@ function posterHeader(c,single){
 }
 function posterFooter(c,ps,page,pages){
   c.fillStyle='#080f1bd9';c.fillRect(0,1178,1080,172);c.fillStyle=posterGradient(c,48,0,1032,0,[[0,'#d9b66c'],[1,'#d9b66c10']]);c.fillRect(48,1178,984,2);
-  c.fillStyle='#c9af77';c.font='700 16px Arial, sans-serif';c.fillText('GHÉ CỬA HÀNG · TƯ VẤN TRỰC TIẾP',48,1210);
+  c.fillStyle='#c9af77';c.font='700 16px Arial, sans-serif';c.fillText('NGUỒN GIÁ: '+(ps[0]?.retailerName||'Thế Giới Di Động').toUpperCase()+' · TƯ VẤN TẠI CỬA HÀNG',48,1210);
   c.fillStyle='#f4f7fb';posterText(c,posterShop.address,48,1245,984,'700 24px Arial, sans-serif',28,2);
   if(posterShop.contact){c.fillStyle='#efd394';posterText(c,'Liên hệ: '+posterShop.contact,48,1300,984,'700 20px Arial, sans-serif',23,1)}
   const oldest=ps.map(p=>p.priceCheckedAt).sort()[0];c.fillStyle='#93a4b8';posterText(c,'Giá ghi nhận '+contentTime(oldest)+'. Giá, ưu đãi và tồn hàng có thể thay đổi. Liên hệ cửa hàng để xác nhận trước khi đến.',48,1322,944,'15px Arial, sans-serif',18,2);

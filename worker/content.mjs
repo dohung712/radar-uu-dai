@@ -33,7 +33,8 @@ export function generateContent(products,options={}){
     if(!p.hasDiscount)lines=[p.name,'Giá bán: '+sale,...(p.original!==null?['Giá tham chiếu: '+old]:[]),discountText(p)];
     if(p.warning)lines.push('Điều kiện theo nguồn: '+cleanText(p.warning));
     if(ownShopStock(p.stores,shop)&&p.stockCheckedAt)lines.push('Đã xác nhận còn hàng tại địa chỉ cửa hàng bên dưới lúc '+contentTime(p.stockCheckedAt)+'.');
-    if(includeLinks&&/^https:\/\/www\.thegioididong\.com\//.test(p.url||''))lines.push('Xem sản phẩm: '+p.url);
+    if(includeLinks&&/^https:\/\/www\.(?:thegioididong|dienmayxanh)\.com\//.test(p.url||''))lines.push('Xem sản phẩm: '+p.url);
+    if(p.retailer==='dmx')lines.push('Nguồn giá tham khảo: Điện Máy Xanh. Liên hệ cửa hàng để xác nhận giá áp dụng.');
     lines.push('Giá ghi nhận lúc '+contentTime(p.priceCheckedAt)+'.');return lines.join('\n');
   }
   function compose(batch){

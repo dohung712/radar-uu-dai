@@ -1,7 +1,9 @@
 import {api} from './core.mjs';
+function historyStorage(db,id='tgdd'){if(!['tgdd','dmx'].includes(id))throw Error('Nguồn giá không hợp lệ');const table=id==='dmx'?'radar_dmx_prices':'radar_prices';return {prepare:sql=>db.prepare(sql.replaceAll('radar_prices',table)),batch:statements=>db.batch(statements)}}
 export function historyDate(value=Date.now()){return new Date(new Date(value).getTime()+7*3600000).toISOString().slice(0,10)}
-export async function recordPrices(db,products,checkedAt){
+export async function recordPrices(db,products,checkedAt,retailerId='tgdd'){
   if(!db)throw Error('Chưa cấu hình kho lịch sử giá');
+  db=historyStorage(db,retailerId);
   const stamp=new Date(checkedAt).toISOString(),day=historyDate(stamp);
   const values=p=>{const observed=p.priceCheckedAt?new Date(p.priceCheckedAt).toISOString():stamp;return [observed===stamp?day:historyDate(observed),p.code,p.sector,p.group,p.brand,p.price,observed,JSON.stringify({...p,priceCheckedAt:observed})]};
   const ps=[...new Map(products.filter(p=>/^\d{6,30}$/.test(p.code)&&Number.isFinite(p.price)&&p.price>0).map(p=>[p.code,p])).values()];
@@ -12,6 +14,7 @@ export async function recordPrices(db,products,checkedAt){
 }
 export async function historyApi(url,db,now=Date.now()){
   if(!db)throw Error('Chưa cấu hình kho lịch sử giá');
+  db=historyStorage(db,url.searchParams.get('retailer')||'tgdd');
   const today=historyDate(now),q=url.searchParams,date=q.get('date')||historyDate(now-86400000);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date||date>=today)throw Error('Chọn ngày đối chiếu hợp lệ trước hôm nay');
   const direction=q.get('direction')||'down',sort=q.get('sort')||'amount';
@@ -32,7 +35,7 @@ export async function radarApi(url,ctx,env={}){
   if(url.pathname==='/api/price-history')return historyApi(url,env.DB);
   const result=await api(url,ctx);
   if(['/api/catalog','/api/product','/api/variants'].includes(url.pathname)){
-    try{await recordPrices(env.DB,result.products||(result.product?[result.product]:[]),result.checkedAt);result.historySaved=true}
+    try{await recordPrices(env.DB,result.products||(result.product?[result.product]:[]),result.checkedAt,url.searchParams.get('retailer')||'tgdd');result.historySaved=true}
     catch{result.historySaved=false;result.historyWarning='Đọc giá thành công nhưng chưa lưu được lịch sử. Hãy thử quét lại; lần này có thể thiếu trong bảng so sánh theo ngày.'}
   }
   return result;

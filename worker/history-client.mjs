@@ -1,7 +1,7 @@
 let historyRun=0,historyBusy=false,historyKey='',historyCoverage=null;
 const historyProducts=new Map();
 let historyState={up:{rows:[],offset:0,more:true,errors:0},down:{rows:[],offset:0,more:true,errors:0}};
-function historyScopeKey(){return JSON.stringify([sector,$('group').value,$('brand').value,$('history-date').value,$('history-sort').value])}
+function historyScopeKey(){return JSON.stringify([activeRetailer,sector,$('group').value,$('brand').value,$('history-date').value,$('history-sort').value])}
 function invalidateHistory(){if(historyKey&&historyKey!==historyScopeKey()){historyRun++;historyKey='';historyBusy=false;historyProducts.clear();for(const d of ['up','down']){$('history-'+d).innerHTML='';$('history-more-'+d).disabled=true}$('history-status').textContent='Bộ lọc đã đổi. Bấm So sánh giá để cập nhật danh sách.';$('history-load').disabled=false}}
 function renderHistoryDirection(direction){
   const state=historyState[direction];
@@ -12,7 +12,7 @@ function renderHistoryDirection(direction){
 async function findHistory(direction,run){
   const state=historyState[direction],target=state.rows.length+50;let checked=0;
   while(state.rows.length<target&&state.more&&checked<200&&run===historyRun){
-    const params=new URLSearchParams({date:$('history-date').value,direction,sort:$('history-sort').value||'amount',sector,group:$('group').value,brand:$('brand').value,offset:String(state.offset),limit:String(Math.min(50,target-state.rows.length))});
+    const params=new URLSearchParams({retailer:activeRetailer,date:$('history-date').value,direction,sort:$('history-sort').value||'amount',sector,group:$('group').value,brand:$('brand').value,offset:String(state.offset),limit:String(Math.min(50,target-state.rows.length))});
     const j=await get('/api/price-history?'+params);if(run!==historyRun)return;
     historyCoverage=j.coverage;state.offset=j.nextOffset;state.more=j.hasMore;
     await pool(j.rows,2,async p=>{try{const st=await check(p);if(run!==historyRun)return;if(st.stores.length){historyProducts.set(p.code,p);state.rows.push(p)}}catch{state.errors++}});
