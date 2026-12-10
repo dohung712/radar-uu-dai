@@ -1,7 +1,7 @@
 function retailerTitle(){return activeRetailer==='dmx'?'Điện Máy Xanh':'Thế Giới Di Động'}
 function renderRetailerNavigation(){
   $('nav').innerHTML='<button data-sector="all"'+(sector==='all'?' class="active"':'')+'><span class="ic">▦</span>Tất cả ngành hàng</button>'+sectors.map(s=>'<button data-sector="'+esc(s.id)+'"'+(sector===s.id?' class="active"':'')+'><span class="ic">'+esc(s.icon)+'</span>'+esc(s.name)+'</button>').join('');
-  $('sector-filter').innerHTML='<option value="all">Tất cả ngành hàng</option>'+sectors.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('');$('sector-filter').value=sector;
+  $('sector-filter').innerHTML='<option value="all">Chọn ngành cần quét</option>'+sectors.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('');$('sector-filter').value=sector;
   const home=activeRetailer==='dmx'?'https://www.dienmayxanh.com/':'https://www.thegioididong.com/';
   $('source-description').textContent='Dữ liệu từ '+retailerTitle();$('source-link').href=home;$('source-compare').href=home;$('source-compare').textContent='Đối chiếu giá cuối cùng tại '+retailerTitle();
   $('source-scope').textContent='Phạm vi: '+sectors.length+' danh mục hàng mới của '+retailerTitle()+'. Chỉ quét nguồn/ngành/nhóm đang chọn khi bấm Quét. Giá gốc, giá bán thông thường và tồn hàng tại Đà Nẵng được đối chiếu riêng. Không cộng quà tặng, voucher, giá theo giờ hoặc ưu đãi có điều kiện. Lịch sử theo từng nguồn, không trộn giá giữa hai chuỗi.';
@@ -20,7 +20,7 @@ async function changeRetailer(next,{force=false}={}){
   renderRetailerNavigation();
   try{
     const config=await get('/api/config');sectors=config.sectors;scanGroups=config.scanGroups||[];sector=activeRetailer==='dmx'?(sectors[0]?.id||'all'):'all';renderRetailerNavigation();updateFacets();render();
-    $('source-status').textContent='Đã chọn '+retailerTitle()+'. Chọn ngành và nhóm hàng rồi bấm Quét; chưa tự quét giá.';$('status').textContent='Sẵn sàng · '+retailerTitle();$('timestamp').textContent='Chưa quét nguồn này';
+    $('source-status').textContent='Đã chọn '+retailerTitle()+'. Chọn ngành hàng rồi bấm Quét; chưa tự quét giá.';$('status').textContent='Sẵn sàng · '+retailerTitle();$('timestamp').textContent='Chưa quét nguồn này';
   }catch(e){errors=[e.message];$('source-status').textContent='Chưa tải được danh mục: '+e.message+' · Bấm Thử tải lại danh mục.';render()}
   finally{sourceSwitchBusy=false;$('retailer').disabled=false;updateScanTarget();renderContentControls()}
 }

@@ -115,6 +115,6 @@ Chỉ chứa mã nguồn, kiểm thử và hướng dẫn. Không chứa tài kh
 - Giữ cách tính giá bán thông thường, không cộng voucher/quà/thu cũ hay lấy kịch bản ưu đãi theo giờ có điều kiện làm giá thường. Có thể tìm model không giảm giá; có nhóm (ví dụ tivi) có giá khuyến mãi theo kịch bản riêng nên bảng giá thường có thể không ghi nhận giảm.
 - Top50/100, dò thêm, so sánh theo ngày, CSV, nội dung và PNG dùng nguồn đang chọn. CSV/nội dung/ảnh ghi rõ nguồn giá; địa chỉ mặc định của cửa hàng vẫn giữ nguyên. Giá DMX là giá tham khảo nguồn, cần xác nhận giá áp dụng tại cửa hàng trước khi tư vấn/chốt đơn.
 
-## Quét nhanh theo nhóm (mặc định bắt buộc)
+## Quét nhanh theo ngành hàng
 
-Chọn **Nguồn giá → Ngành hàng → Nhóm hàng cần quét → Quét: [tên nhóm]**. Ô nhóm được đánh dấu và có nút quét ngay bên dưới; nút ở đầu trang dẫn đến ô chọn nhóm. Chưa chọn nhóm thì hai nút Quét đều khóa và thao tác quét không gọi danh mục nào. Không tự chuyển sang quét toàn ngành/tất cả khi nhóm trống hoặc không có đường dẫn hỗ trợ. Danh sách ngành vẫn dùng để thu hẹp lựa chọn nhóm; áp dụng cho TGDD và DMX. Khi đang quét, giữ nguyên nhóm và ngành cho đến khi hoàn tất.
+Chọn **Nguồn giá → Ngành hàng cần quét → Quét: [tên ngành]**. Mỗi lượt quét toàn bộ ngành đã chọn, không quét các ngành khác. Chưa chọn một ngành cụ thể thì nút quét khóa. Ô ngành được đánh dấu và nút quét đặt ngay bên dưới, có lối tắt đầu trang trên điện thoại/laptop. **Nhóm hàng, hãng và model chỉ lọc kết quả**, không bắt buộc để quét và không thu hẹp danh mục được đọc của ngành. Cách này áp dụng cho cả TGDD và DMX.

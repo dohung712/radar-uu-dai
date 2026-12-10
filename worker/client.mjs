@@ -6,7 +6,7 @@ const money=n=>new Intl.NumberFormat('vi-VN').format(Math.round(n))+'₫';
 const pct=n=>new Intl.NumberFormat('vi-VN',{maximumFractionDigits:1}).format(n)+'%';
 const time=s=>new Date(s).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',second:'2-digit',day:'2-digit',month:'2-digit'});
 const isLocal=typeof location!=='undefined'&&['localhost','127.0.0.1'].includes(location.hostname);
-let activeRetailer='tgdd',sourceSwitchBusy=false,activeScanGroup='';
+let activeRetailer='tgdd',sourceSwitchBusy=false,activeScanSector='';
 let sectors=[],scanGroups=[],sector='all',metric='percent',data=[],reports={},running=false,stocks=new Map(),stockPending=new Map(),finished=null,timer=null,lastRender=0,errors=[],warnings=[],scanStarted=null;
 let scopeRevision=0,scopeWorking=false,scopeState=null,scopeTimer=null,scanGeneration=0;
 let lastCardsScope='',lastCardsHtml='',scanTargetCount=0;
@@ -23,7 +23,7 @@ function needsScopeCheck(){return ['all','group','sector'].includes($('view').va
 async function get(path){if(activeRetailer!=='tgdd'&&path.startsWith('/api/')&&!/[?&]retailer=/.test(path))path+=(path.includes('?')?'&':'?')+'retailer='+encodeURIComponent(activeRetailer);let last;for(let i=0;i<2;i++){try{let r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(35000)}),j=await r.json();if(!r.ok||j.error)throw Error(j.error||'Không đọc được nguồn');return j}catch(e){last=e;if(i===0)await new Promise(r=>setTimeout(r,1200))}}throw last}
 async function pool(items,limit,fn){let i=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(i<items.length){let item=items[i++];await fn(item)}}))}
 function setOptions(id,values,label){const old=$(id).value;if(old&&!values.includes(old))values=[...values,old];$(id).innerHTML='<option value="">'+label+'</option>'+values.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');$(id).value=old}
-function updateFacets(){const f=facetOptions(data,scope()),preset=scanGroups.filter(g=>sector==='all'||g.sector===sector).map(g=>g.name);setOptions('group',[...new Set([...preset,...f.groups])].sort((a,b)=>a.localeCompare(b,'vi')),'Chọn nhóm cần quét');setOptions('brand',f.brands,'Tất cả hãng');setOptions('model',f.models,'Tất cả model')}
+function updateFacets(){const f=facetOptions(data,scope()),preset=scanGroups.filter(g=>sector==='all'||g.sector===sector).map(g=>g.name);setOptions('group',[...new Set([...preset,...f.groups])].sort((a,b)=>a.localeCompare(b,'vi')),'Tất cả nhóm hàng');setOptions('brand',f.brands,'Tất cả hãng');setOptions('model',f.models,'Tất cả model')}
 function reportHtml(){return sectors.map(s=>{let r=reports[s.id]||{};return '<tr><td>'+esc(s.name)+(r.groupLabel?'<br><small>'+esc(r.groupLabel)+'</small>':'')+'</td><td>'+new Intl.NumberFormat('vi-VN').format(r.scanned||0)+' / '+(r.total??'—')+'</td><td>'+(r.discounted??'—')+'</td><td class="'+(r.state==='Hoàn tất'?'ok':'pending')+'">'+esc(r.state||'Chờ quét')+'</td></tr>'}).join('')}
 function scheduleRender(force=false){if(!force&&Date.now()-lastRender<700)return;lastRender=Date.now();render()}
 function render(){
@@ -114,17 +114,12 @@ async function resolveQueryVariants(revision,generation,problems){
 }
 async function leaders(ps,m){let count=0;for(let p of unique(ps).sort((a,b)=>compare(a,b,m))){try{let st=await check(p);if(st.stores.length)count++}catch(e){errors.push('Tồn hàng '+p.name+': '+e.message);return false}scheduleRender();if(count>=3)break}return true}
 function scanTargets(){
-  const group=$('group').value;
-  if(!group)return [];
-  const paths=new Map();
-  for(const g of scanGroups.filter(g=>g.name===group&&(sector==='all'||g.sector===sector)))for(const path of g.paths){if(!paths.has(path)||path===g.sector)paths.set(path,g)}
-  const targets=new Map();for(const [path,g]of paths){if(!targets.has(g.sector)){const s=sectors.find(s=>s.id===g.sector);if(s)targets.set(g.sector,{...s,segments:[]})}targets.get(g.sector)?.segments.push({group,path})}
-  return [...targets.values()];
+  const selected=sectors.find(s=>s.id===sector);return selected?[{...selected,segments:[{group:'',path:''}]}]:[];
 }
 function updateScanTarget(){
-  const group=$('group').value,ready=!!group&&scanTargets().length>0;
-  $('scan-target').textContent=running?'Đang quét nhóm '+activeScanGroup+' tại '+retailerTitle()+'. Không quét các nhóm khác.':ready?'Sẽ chỉ quét nhóm '+group+' tại '+retailerTitle()+'. Không quét các nhóm khác.':'Chọn nhóm hàng cần quét ở ô được đánh dấu. Chưa chọn nhóm thì không đọc danh mục sản phẩm.';
-  for(const id of ['refresh','scan-selected-group']){$(id).disabled=running||sourceSwitchBusy||!ready;$(id).textContent=running?'Đang quét: '+activeScanGroup:ready?'Quét: '+group:'Chọn nhóm để quét'}
+  const selected=sectors.find(s=>s.id===sector),ready=scanTargets().length>0,name=selected?.name||'';
+  $('scan-target').textContent=running?'Đang quét ngành '+activeScanSector+' tại '+retailerTitle()+'. Không quét các ngành khác.':ready?'Sẽ quét toàn bộ ngành '+name+' tại '+retailerTitle()+'. Nhóm hàng, hãng và model chỉ lọc kết quả; không thay đổi phạm vi quét.':'Chọn ngành hàng cần quét ở ô được đánh dấu. Chưa chọn ngành thì không đọc danh mục sản phẩm.';
+  for(const id of ['refresh','scan-selected-sector']){$(id).disabled=running||sourceSwitchBusy||!ready;$(id).textContent=running?'Đang quét: '+activeScanSector:ready?'Quét: '+name:'Chọn ngành để quét'}
   $('group').disabled=running||sourceSwitchBusy;$('sector-filter').disabled=running||sourceSwitchBusy;
 }
 async function scanSector(s){
@@ -141,7 +136,7 @@ async function scanSector(s){
   }catch(e){r.state='Lỗi nguồn';errors.push(s.name+': '+e.message)}scheduleRender(true);
 }
 async function scan(){
-  if(running||sourceSwitchBusy)return;const targets=scanTargets();if(!targets.length){$('status').textContent='Chọn một nhóm hàng có danh mục quét trước khi bắt đầu. Không tự quét tất cả.';updateScanTarget();$('group').scrollIntoView?.({block:'center',behavior:'smooth'});$('group').focus?.();return}activeScanGroup=$('group').value;scanTargetCount=targets.length;clearTimeout(timer);scanGeneration++;historyRun++;historyKey='';historyBusy=false;historyProducts.clear();for(const d of ['up','down']){$('history-'+d).innerHTML='';$('history-more-'+d).disabled=true}$('history-load').disabled=false;$('history-status').textContent='Quét giá mới đang chạy; so sánh lại sau khi kết thúc.';running=true;scanStarted=new Date().toISOString();finished=null;data=[];errors=[];warnings=[];reports={};stocks.clear();resolvedFamilies.clear();scopeRevision++;clearTimeout(scopeTimer);scopeState=null;
+  if(running||sourceSwitchBusy)return;const targets=scanTargets();if(!targets.length){$('status').textContent='Chọn một ngành hàng cần quét trước khi bắt đầu. Không tự quét tất cả.';updateScanTarget();$('sector-filter').scrollIntoView?.({block:'center',behavior:'smooth'});$('sector-filter').focus?.();return}activeScanSector=targets[0].name;scanTargetCount=targets.length;clearTimeout(timer);scanGeneration++;historyRun++;historyKey='';historyBusy=false;historyProducts.clear();for(const d of ['up','down']){$('history-'+d).innerHTML='';$('history-more-'+d).disabled=true}$('history-load').disabled=false;$('history-status').textContent='Quét giá mới đang chạy; so sánh lại sau khi kết thúc.';running=true;scanStarted=new Date().toISOString();finished=null;data=[];errors=[];warnings=[];reports={};stocks.clear();resolvedFamilies.clear();scopeRevision++;clearTimeout(scopeTimer);scopeState=null;
   $('refresh').disabled=true;$('refresh').textContent='Đang quét…';$('status').textContent='Đang đọc danh mục và đối chiếu cửa hàng tại Đà Nẵng';$('timestamp').textContent='Bắt đầu '+time(scanStarted);render();
   await pool(targets,2,scanSector);running=false;finished=new Date().toISOString();$('refresh').disabled=false;$('refresh').textContent='Quét ngay';$('status').textContent=errors.length?'Đã kết thúc quét · có phần chưa xác minh':warnings.length?'Đã quét xong · có lưu ý số lượng nguồn':'Đã quét xong · ưu đãi còn hàng tại Đà Nẵng';$('timestamp').textContent='Hoàn tất '+time(finished);updateFacets();requestScopeCheck();
 }
@@ -160,8 +155,8 @@ $('clear-filters').onclick=()=>{$('search').value='';$('discount-filter').value=
 function chooseSort(value){if(!SORT_LABELS[value])return;metric=value;$('sort-order').value=value;document.querySelectorAll('[data-metric]').forEach(x=>x.classList.toggle('on',x.dataset.metric===value));requestScopeCheck()}
 $('sort-order').onchange=()=>chooseSort($('sort-order').value);
 document.querySelectorAll('[data-metric]').forEach(b=>b.onclick=()=>chooseSort(b.dataset.metric));
-$('refresh').onclick=scan;$('scan-selected-group').onclick=scan;
-$('pick-scan-group').onclick=()=>{$('group').scrollIntoView?.({block:'center',behavior:'smooth'});$('group').focus?.()};
+$('refresh').onclick=scan;$('scan-selected-sector').onclick=scan;
+$('pick-scan-sector').onclick=()=>{$('sector-filter').scrollIntoView?.({block:'center',behavior:'smooth'});$('sector-filter').focus?.()};
 $('cards').onclick=e=>{
   const sort=e.target.closest('[data-sort]');if(sort){chooseSort(sort.dataset.sort);return}
   const b=e.target.closest('[data-stock]');if(!b)return;const code=b.dataset.stock,p=data.find(p=>p.code===code)||displayedProducts.get(code),st=stocks.get(code)||displayedStocks.get(code);
@@ -182,5 +177,5 @@ if(isLocal)for(const link of document.querySelectorAll('a[href="/download/radar-
 try{
   const config=await get('/api/config');sectors=config.sectors;scanGroups=config.scanGroups||[];
   renderRetailerNavigation();
-  updateFacets();render();$('status').textContent='Sẵn sàng · chọn nhóm hàng rồi bấm Quét';$('cards').innerHTML='<div class="empty"><strong>Quét khi bạn cần</strong>Chọn nhóm hàng, rồi bấm nút Quét tương ứng. Chỉ đối chiếu tồn hàng cho các ưu đãi dẫn đầu theo bộ lọc đang dùng.</div>';lastCardsHtml=$('cards').innerHTML;
+  updateFacets();render();$('status').textContent='Sẵn sàng · chọn ngành hàng rồi bấm Quét';$('cards').innerHTML='<div class="empty"><strong>Quét khi bạn cần</strong>Chọn ngành hàng, rồi bấm nút Quét tương ứng. Chỉ đối chiếu tồn hàng cho các ưu đãi dẫn đầu theo bộ lọc đang dùng.</div>';lastCardsHtml=$('cards').innerHTML;
 }catch(e){$('status').textContent='Không kết nối được máy chủ';errors=[e.message];render()}
