@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {clientSource} from './client-source.mjs';
-const drawn=[],ctx={font:'',measureText:t=>({width:String(t).length*12}),fillText:t=>drawn.push(String(t)),fillRect(){},clearRect(){},beginPath(){},roundRect(){},fill(){},save(){},restore(){},arc(){},stroke(){},moveTo(){},lineTo(){},drawImage(){},createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})};
+const drawn=[],styled=[],ctx={font:'',measureText:t=>({width:String(t).length*12}),fillText(t){drawn.push(String(t));styled.push({text:String(t),font:this.font})},fillRect(){},clearRect(){},beginPath(){},roundRect(){},fill(){},save(){},restore(){},arc(){},stroke(){},moveTo(){},lineTo(){},drawImage(){},createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})};
 const els=new Map(),el=id=>{if(!els.has(id))els.set(id,{value:'',checked:false,innerHTML:'',textContent:'',hidden:false,disabled:false,style:{},classList:{toggle(){}},addEventListener(){},insertAdjacentHTML(){},getContext:()=>ctx,toBlob:cb=>cb(new Blob(['png'],{type:'image/png'}))});return els.get(id)};el('view').value='all';el('result-limit').value='20';el('poster-layout').value='single';
 const saved=new Map(),c=vm.createContext({document:{getElementById:el,querySelectorAll:()=>[]},console,Intl,Date,Map,Set,setTimeout:fn=>{fn();return 1},clearTimeout(){},URL,URLSearchParams,Blob,File,AbortSignal,localStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v)}}),script=clientSource();vm.runInContext(script.slice(0,script.lastIndexOf('try{\n  const config=')),c);const run=s=>vm.runInContext(s,c);
 c.p={code:'123456',name:'Samsung Galaxy S26 Ultra 12GB/256GB',brand:'Samsung',price:25000000,original:30000000,amount:5000000,percent:16.6667,image:'https://cdn.tgdd.vn/exact-model-color.jpg',priceCheckedAt:new Date().toISOString()};
@@ -9,9 +9,33 @@ run('posterProducts=[p];posterShop={...DEFAULT_SHOP};selectedProducts.set(p.code
 for(const removed of ['Nguồn giá:','Ghi nhận','TƯ VẤN TẬN TÂM','NHẮN TIN ĐỂ ĐƯỢC TƯ VẤN','Liên hệ cửa hàng'])assert(!drawn.some(t=>t.includes(removed)));
 el('poster-employee-name').value='Nhân viên tư vấn';el('poster-employee-contact').value='09xx xxx xxx';el('poster-time-text').value='Chương trình do nhân viên xác nhận';drawn.length=0;el('poster-employee-name').oninput();assert(drawn.includes('Nhân viên tư vấn'));assert(drawn.includes('09xx xxx xxx'));assert(!drawn.includes(el('poster-time-text').value));assert.equal(JSON.parse(saved.get('radar-danang.promotion.v1')).employeeContact,'09xx xxx xxx');
 const oldKey=run('posterExport.key');el('poster-show-time').checked=true;drawn.length=0;el('poster-show-time').onchange();assert(drawn.includes(el('poster-time-text').value));assert.notEqual(run('posterExport.key'),oldKey);
+const choose=(id,value)=>{el(id).value=value;drawn.length=0;styled.length=0;el(id).onchange()};
+choose('poster-time-size','small');
+assert(styled.some(t=>t.text===el('poster-time-text').value&&t.font.includes('20px')));
+choose('poster-time-size','large');
+assert(styled.some(t=>t.text===el('poster-time-text').value&&t.font.includes('38px')));
+assert.equal(JSON.parse(saved.get('radar-danang.promotion.v1')).timeSize,'large');
+for(const [value,label] of [['sale','SALE SỐC'],['good','GIÁ TỐT'],['cheap','GIÁ BAO RẺ']]){
+  choose('poster-slogan',value);
+  assert(drawn.includes(label));
+  assert(el('poster-slogan-custom-field').hidden);
+}
+choose('poster-slogan','custom');
+assert(!el('poster-slogan-custom-field').hidden);
+el('poster-slogan-custom').value='Ưu đãi riêng hôm nay';el('poster-slogan-custom').oninput();
+assert(drawn.includes('Ưu đãi riêng hôm nay'));
+assert.equal(JSON.parse(saved.get('radar-danang.promotion.v1')).sloganCustom,'Ưu đãi riêng hôm nay');
+choose('poster-slogan','up-to');
+assert(drawn.includes('GIẢM ĐẾN 16,7%'));
+assert(drawn.includes('−16,7%'));
+run('posterProducts=[p,{...p,code:"234567",price:30000000}];posterImages.set("234567",{naturalWidth:200,naturalHeight:300});posterPage=1');
+drawn.length=0;run('drawPoster()');
+assert(!drawn.some(t=>t.startsWith('GIẢM ĐẾN')));
+run('posterProducts=[p];posterPage=0');
+choose('poster-slogan','');
 run('posterImages.clear();drawPoster()');assert(el('download-poster').disabled);assert(el('share-poster').disabled);assert(el('poster-feedback').textContent.includes('đúng ảnh nguồn'));
 run('applyPosterPurpose("internal");drawPoster()');assert.equal(el('poster-purpose').value,'internal');assert(el('poster-marketing-options').hidden);assert.equal(el('poster-layout').value,'list-20');assert.equal(el('poster-canvas').width,1600);assert(!el('download-poster').disabled);
 run('applyPosterPurpose("marketing");drawPoster()');assert.equal(el('poster-layout').value,'single');assert(!el('poster-marketing-options').hidden);assert(el('download-poster').disabled);
 run('posterImages.set(p.code,{naturalWidth:200,naturalHeight:300});drawPoster()');assert(!el('download-poster').disabled);
 const callbacks=[];el('poster-canvas').toBlob=fn=>callbacks.push(fn);run('drawPoster()');el('poster-employee-name').value='Người tư vấn khác';el('poster-employee-name').oninput();callbacks[0](new Blob(['old']));assert.equal(run('posterExport'),null);callbacks[1](new Blob(['new']));assert(run('posterExport.key').includes('Người tư vấn khác'));
-console.log('Separate internal/marketing purposes, staff details per browser, optional campaign time, bold price, exact-photo export guard and stale-staff PNG rejection passed');
+console.log('Marketing size and slogans, page-specific maximum, optional campaign time, staff details and current PNG export passed');

@@ -1,5 +1,16 @@
 const PROMOTION_KEY='radar-danang.promotion.v1';
-function promotionOptions(raw={}){const clean=(s,n)=>String(s??'').normalize('NFKC').replace(/[\r\n\t]+/g,' ').trim().slice(0,n);return {employeeName:clean(raw.employeeName,80),employeeContact:clean(raw.employeeContact,100),showTime:raw.showTime===true,timeText:clean(raw.timeText,120)}}
+const POSTER_TIME_SIZES={small:20,medium:27,large:38};
+const POSTER_SLOGANS={sale:'SALE SỐC',good:'GIÁ TỐT',cheap:'GIÁ BAO RẺ'};
+function promotionOptions(raw={}){
+  const clean=(text,length)=>String(text??'').normalize('NFKC').replace(/[\r\n\t]+/g,' ').trim().slice(0,length);
+  const slogan=['sale','good','cheap','up-to','custom'].includes(raw.slogan)?raw.slogan:'';
+  return {
+    employeeName:clean(raw.employeeName,80),employeeContact:clean(raw.employeeContact,100),
+    showTime:raw.showTime===true,timeText:clean(raw.timeText,120),
+    timeSize:Object.hasOwn(POSTER_TIME_SIZES,raw.timeSize)?raw.timeSize:'medium',
+    slogan,sloganCustom:clean(raw.sloganCustom,45)
+  };
+}
 function loadPromotionOptions(){try{return promotionOptions(JSON.parse(localStorage.getItem(PROMOTION_KEY))||{})}catch{return promotionOptions()}}
 let promoOptions=loadPromotionOptions(),promotionTimer=null;
 let posterPage=0,posterRevision=-1,posterExpiresAt=0,posterProducts=[],posterShop=null,posterLoading=false;
@@ -135,17 +146,48 @@ function posterBackdrop(c){
     c.fill();
   }
 }
-function posterHeader(c,single,hasDiscount){
-  c.save();c.textAlign='center';
-  posterRound(c,252,42,576,54,27,'#171318');
-  posterFitText(c,posterShop.name,540,78,534,25,'#ffec68');
-  if(!single)posterFitText(c,hasDiscount?'ƯU ĐÃI NỔI BẬT':'SẢN PHẨM NỔI BẬT',540,181,912,62,'#221322');
-  if(promoOptions.showTime&&promoOptions.timeText){
-    const y=single?104:195;
-    posterRound(c,149,y,782,36,18,'#fff3ac');
-    posterFitText(c,promoOptions.timeText,540,y+25,742,21,'#701d3d');
+function posterSlogan(batch){
+  const {slogan,sloganCustom}=promoOptions;
+  if(slogan==='custom')return sloganCustom;
+  if(slogan==='up-to'){
+    const maximum=Math.max(0,...batch.map(product=>product.amount>0&&Number.isFinite(product.percent)?product.percent:0));
+    const label=pct(maximum);
+    return label==='0%'?'':'GIẢM ĐẾN '+label;
   }
+  return POSTER_SLOGANS[slogan]||'';
+}
+function posterCampaignTime(c,y){
+  if(!promoOptions.showTime||!promoOptions.timeText)return y;
+  let size=POSTER_TIME_SIZES[promoOptions.timeSize],lines;
+  for(;;size--){
+    c.font='700 '+size+'px Arial, sans-serif';
+    lines=staffLines(c,promoOptions.timeText,908);
+    if(lines.length<=2||size===12)break;
+  }
+  const lineHeight=Math.ceil(size*1.14),height=lines.length*lineHeight+14;
+  const width=Math.max(340,...lines.map(line=>c.measureText(line).width+50));
+  posterRound(c,540-width/2,y,width,height,16,'#fff6c8');
+  c.fillStyle='#701d3d';
+  lines.forEach((line,index)=>c.fillText(line,540,y+lineHeight+3+index*lineHeight));
+  return y+height;
+}
+function posterHeader(c,batch){
+  const single=batch.length===1,slogan=posterSlogan(batch);
+  c.save();c.textAlign='center';
+  posterRound(c,252,30,576,50,25,'#171318');
+  posterFitText(c,posterShop.name,540,64,534,25,'#ffec68');
+  if(single&&slogan){
+    c.font='700 34px Arial, sans-serif';
+    const width=Math.min(934,Math.max(250,c.measureText(slogan).width+60));
+    posterRound(c,540-width/2,93,width,50,25,'#a90046');
+    posterFitText(c,slogan,540,129,width-46,34,'#fff6b3');
+  }else if(!single){
+    const headline=slogan||(batch.some(product=>product.amount>0)?'ƯU ĐÃI NỔI BẬT':'SẢN PHẨM NỔI BẬT');
+    posterFitText(c,headline,540,145,940,59,slogan?'#a90046':'#221322');
+  }
+  const headerBottom=posterCampaignTime(c,single?(slogan?153:94):163);
   c.restore();
+  return single?Math.max(196,headerBottom+65):Math.max(244,headerBottom+16);
 }
 function posterFooter(c){
   const contact=promoOptions.employeeContact||posterShop.contact||'';
@@ -177,13 +219,14 @@ function posterFooter(c){
 function posterSavings(p){
   return p.amount>0?'Tiết kiệm '+money(p.amount):p.original===null?'Chưa có giá gốc đối chiếu':'Không có giảm giá trực tiếp';
 }
-function posterSingle(c,p){
+function posterSingle(c,p,titleY){
   c.save();c.textAlign='center';
-  posterTitle(c,p.name,540,196,968,62,2,'#221322');
+  const titleLines=posterTitle(c,p.name,540,titleY,968,62,2,'#221322');
   c.restore();
-  posterRound(c,100,305,896,551,54,'#edb800');
-  posterRound(c,86,291,908,552,54,'#ffffff');
-  posterPhoto(c,p,113,303,854,521);
+  const photoTop=Math.max(291,titleY+(titleLines-1)*72+21);
+  posterRound(c,100,photoTop+14,896,856-(photoTop+14),54,'#edb800');
+  posterRound(c,86,photoTop,908,843-photoTop,54,'#ffffff');
+  posterPhoto(c,p,113,photoTop+12,854,824-(photoTop+12));
 
   posterRound(c,63,849,954,272,28,'#8d073f');
   const pricePanel=posterGradient(c,58,837,1022,1113,[[0,'#d0004d'],[1,'#a20047']]);
@@ -231,11 +274,12 @@ function drawPoster(){
     catch(e){posterRevision=-1;discardPosterExport();renderPosterControls();$('poster-feedback').textContent=e.message}return;
   }
   canvas.width=1080;canvas.height=1350;const c=canvas.getContext('2d');
-  c.clearRect(0,0,1080,1350);posterBackdrop(c);posterHeader(c,batch.length===1,batch.some(p=>p.amount>0));
-  if(batch.length===1)posterSingle(c,batch[0]);
-  else if(batch.length===2){posterWide(c,batch[0],48,244,414);posterWide(c,batch[1],48,674,414)}
-  else if(batch.length===3){posterWide(c,batch[0],48,244,396);posterSmall(c,batch[1],48,666,414);posterSmall(c,batch[2],552,666,414)}
-  else batch.forEach((p,i)=>posterSmall(c,p,48+(i%2)*504,244+Math.floor(i/2)*430));
+  c.clearRect(0,0,1080,1350);posterBackdrop(c);
+  const contentStart=posterHeader(c,batch);
+  if(batch.length===1)posterSingle(c,batch[0],contentStart);
+  else if(batch.length===2){posterWide(c,batch[0],48,contentStart,414);posterWide(c,batch[1],48,contentStart+430,414)}
+  else if(batch.length===3){posterWide(c,batch[0],48,contentStart,396);posterSmall(c,batch[1],48,contentStart+422,414);posterSmall(c,batch[2],552,contentStart+422,414)}
+  else batch.forEach((p,i)=>posterSmall(c,p,48+(i%2)*504,contentStart+Math.floor(i/2)*430));
   posterFooter(c);
   $('poster-counter').textContent='Ảnh '+(posterPage+1)+' / '+pages+' · '+batch.length+' sản phẩm trên ảnh · '+posterProducts.length+' sản phẩm đủ dữ liệu';
   if(batch.some(p=>!p.image||!posterImages.has(p.code))){discardPosterExport();$('poster-feedback').textContent='Chưa có đúng ảnh nguồn của một số sản phẩm trên ảnh này. Bấm Cập nhật giá và tạo lại ảnh; bản nội bộ vẫn xuất được khi thiếu ảnh.';renderPosterControls();return}
@@ -282,7 +326,24 @@ $('poster-layout').onchange=()=>{posterPage=0;if(!$('poster-layout').value.start
 $('poster-zoom').onclick=()=>{const button=$('poster-zoom'),zoomed=button.getAttribute('aria-pressed')!=='true';button.setAttribute('aria-pressed',String(zoomed));$('poster-preview').classList.toggle('zoomed',zoomed);button.textContent=zoomed?'Thu gọn ảnh':'Phóng to để đọc giá'};
 
 function applyPosterPurpose(mode){const internal=mode==='internal',previous=$('poster-layout').value;$('poster-purpose').value=internal?'internal':'marketing';$('poster-marketing-options').hidden=internal;const values=internal?['list-10','list-20','list-30']:['single','collection'];$('poster-layout').innerHTML=values.map(v=>'<option value="'+v+'">'+(v==='single'?'Một sản phẩm · ảnh nổi bật':v==='collection'?'Bộ ưu đãi · tối đa 4 sản phẩm/ảnh':'Danh sách '+v.slice(5)+' sản phẩm/ảnh')+'</option>').join('');$('poster-layout').value=values.includes(previous)?previous:internal?'list-'+Math.min(30,displayLimit()):'single';posterPage=0}
-function updatePromotionOptions(immediate=false){promoOptions=promotionOptions({employeeName:$('poster-employee-name').value,employeeContact:$('poster-employee-contact').value,showTime:$('poster-show-time').checked,timeText:$('poster-time-text').value});try{localStorage.setItem(PROMOTION_KEY,JSON.stringify(promoOptions))}catch{}clearTimeout(promotionTimer);renderPosterControls();if(posterValid()){if(immediate===true)drawPoster();else promotionTimer=setTimeout(()=>{if(posterValid())drawPoster()},250)}}
-$('poster-employee-name').value=promoOptions.employeeName;$('poster-employee-contact').value=promoOptions.employeeContact;$('poster-show-time').checked=promoOptions.showTime;$('poster-time-text').value=promoOptions.timeText;
-for(const id of ['poster-employee-name','poster-employee-contact','poster-time-text'])$(id).oninput=updatePromotionOptions;$('poster-show-time').onchange=()=>updatePromotionOptions(true);
+function updatePromotionOptions(immediate=false){
+  promoOptions=promotionOptions({
+    employeeName:$('poster-employee-name').value,employeeContact:$('poster-employee-contact').value,
+    showTime:$('poster-show-time').checked,timeText:$('poster-time-text').value,timeSize:$('poster-time-size').value,
+    slogan:$('poster-slogan').value,sloganCustom:$('poster-slogan-custom').value
+  });
+  $('poster-slogan-custom-field').hidden=promoOptions.slogan!=='custom';
+  try{localStorage.setItem(PROMOTION_KEY,JSON.stringify(promoOptions))}catch{}
+  clearTimeout(promotionTimer);
+  renderPosterControls();
+  if(!posterValid())return;
+  if(immediate===true)drawPoster();
+  else promotionTimer=setTimeout(()=>{if(posterValid())drawPoster()},250);
+}
+$('poster-employee-name').value=promoOptions.employeeName;$('poster-employee-contact').value=promoOptions.employeeContact;
+$('poster-show-time').checked=promoOptions.showTime;$('poster-time-text').value=promoOptions.timeText;$('poster-time-size').value=promoOptions.timeSize;
+$('poster-slogan').value=promoOptions.slogan;$('poster-slogan-custom').value=promoOptions.sloganCustom;
+$('poster-slogan-custom-field').hidden=promoOptions.slogan!=='custom';
+for(const id of ['poster-employee-name','poster-employee-contact','poster-time-text','poster-slogan-custom'])$(id).oninput=updatePromotionOptions;
+for(const id of ['poster-show-time','poster-time-size','poster-slogan'])$(id).onchange=()=>updatePromotionOptions(true);
 $('poster-purpose').onchange=()=>{applyPosterPurpose($('poster-purpose').value);$('poster-layout').onchange()};if($('poster-layout').value)applyPosterPurpose($('poster-layout').value.startsWith('list-')?'internal':'marketing');
