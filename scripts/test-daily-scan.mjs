@@ -98,6 +98,14 @@ try{
     assert.equal(compared.matched,1);
     assert.equal(compared.rows[0].previousPrice,100000);
     assert.equal(compared.rows[0].delta,-10000);
+    yesterday.searchParams.set('search','100001');
+    yesterday.searchParams.set('direction','down');
+    yesterday.searchParams.set('minChange','10');
+    assert.equal((await dailyScanChanges(yesterday,db)).total,1);
+    yesterday.searchParams.set('minChange','11');
+    const filtered=await dailyScanChanges(yesterday,db);
+    assert.equal(filtered.total,0);
+    assert.equal(filtered.matched,1);
   }finally{Date.now=savedNow}
   await assert.rejects(()=>advanceDailyScan(db,{...options(),slot:'21:10'}),{status:400});
   await assert.rejects(()=>advanceDailyScan(db,{...options(),slot:'21:10',date:trialDay}),{status:400});
@@ -152,6 +160,16 @@ try{
   assert.equal(second.errors[0].message,'Nguồn trả HTTP 503');
   assert.deepEqual(second.counts,first.counts);
   const tgdd=await dailyScanChanges(dayQuery(second.day,'tgdd'),db);
+  const sorted=runQuery(second.id,'tgdd');
+  sorted.searchParams.set('sort','drop');
+  sorted.searchParams.set('limit','1');
+  const firstDrop=await dailyScanChanges(sorted,db);
+  assert.equal(firstDrop.rows[0].delta,-100000);
+  assert.equal(firstDrop.hasMore,true);
+  sorted.searchParams.set('direction','up');
+  assert.equal((await dailyScanChanges(sorted,db)).rows[0].delta,200000);
+  sorted.searchParams.set('sort','invalid');
+  await assert.rejects(()=>dailyScanChanges(sorted,db),{status:400});
   assert.equal(tgdd.previousDay,first.day);
   assert.equal(tgdd.previousSlot,'06:00');
   assert.equal(tgdd.previousAvailable,true);

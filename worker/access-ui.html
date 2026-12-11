@@ -16,6 +16,10 @@
 .daily-controls{grid-template-columns:repeat(4,minmax(0,1fr))}
 .daily-controls label{margin:0;min-width:0}
 .daily-controls select{display:block;width:100%;min-height:46px;font:16px system-ui;margin-top:5px;padding:9px 10px;border:1px solid #b7c6d7;border-radius:9px;color:#17293e;background:white}
+.comparison-filters{margin:14px 0 0;padding:12px;border:1px solid #d5dfeb;border-radius:10px;background:#f7faff}
+.comparison-filters .daily-controls{margin:0}
+.comparison-filters input{margin-top:5px;min-height:46px;padding:9px 10px}
+.comparison-filters .actions{margin-top:10px}
 .daily-counts div{background:#eff3f8;border-radius:9px;padding:10px 12px;overflow-wrap:anywhere}
 .daily-counts strong,.daily-counts span{display:block}
 .daily-counts strong{font-size:1.25rem}
@@ -94,6 +98,7 @@
       <button id="yesterday-compare" type="button">Xem giá đã có</button>
       <button id="yesterday-scan" class="primary" type="button">Quét giá hôm nay</button>
     </div>
+    <div id="yesterday-filters"></div>
     <p id="yesterday-status" role="status" aria-live="polite"></p>
     <div id="yesterday-data" class="daily-data"></div>
     <div id="yesterday-pagination" class="actions" hidden><button id="yesterday-prev" type="button">Trang trước</button><button id="yesterday-next" type="button">Trang sau</button></div>
@@ -113,6 +118,7 @@
         <label>Nguồn<select id="daily-source"><option value="all" id="daily-all-sources">Tất cả nguồn</option><option value="tgdd">Thế Giới Di Động</option><option value="dmx">Điện Máy Xanh</option><option value="used">Máy cũ ĐMX</option></select></label>
         <label id="daily-limit-wrap">Tối đa mỗi nhóm<select id="daily-limit"><option value="5">5 sản phẩm</option><option value="4">4 sản phẩm</option><option value="3">3 sản phẩm</option><option value="2">2 sản phẩm</option></select></label>
       </div>
+      <div id="daily-filters" hidden></div>
       <p id="daily-summary" role="status" aria-live="polite"></p>
       <div id="daily-counts" class="daily-counts"></div>
       <details id="daily-errors" class="daily-errors" hidden><summary id="daily-error-count"></summary><ul id="daily-error-list"></ul></details>
@@ -247,6 +253,44 @@ function dailyGroup(group){
   return '<section class="daily-group"><h3>'+heading+'</h3><p>'+esc(dailyNumber.format(group.total))+
     ' sản phẩm đạt ngưỡng</p>'+group.rows.map(row=>dailyRow(row,'deals')).join('')+'</section>';
 }
+function comparisonControls(prefix,defaultDirection,reload){
+  const id=suffix=>prefix+'-filter-'+suffix;
+  $(prefix+'-filters').innerHTML=`
+    <form id="${id('form')}" class="comparison-filters" aria-label="Bộ lọc so sánh giá">
+      <div class="daily-controls">
+        <label>Tìm sản phẩm<input id="${id('search')}" type="search" maxlength="120" placeholder="Tên hoặc mã sản phẩm"></label>
+        <label>Biến động<select id="${id('direction')}">
+          <option value="all">Tất cả</option><option value="changed">Có thay đổi</option><option value="down">Giảm giá</option>
+          <option value="up">Tăng giá</option><option value="same">Giữ nguyên</option>
+        </select></label>
+        <label>Thay đổi từ<select id="${id('min')}">
+          <option value="0">Mọi mức</option><option value="1">1%</option><option value="5">5%</option>
+          <option value="10">10%</option><option value="20">20%</option>
+        </select></label>
+        <label>Sắp xếp<select id="${id('sort')}">
+          <option value="amount">Chênh lệch tiền lớn nhất</option><option value="percent">Chênh lệch % lớn nhất</option>
+          <option value="drop">Giảm tiền nhiều nhất</option><option value="rise">Tăng tiền nhiều nhất</option>
+          <option value="cheapest">Giá hiện tại thấp đến cao</option><option value="highest">Giá hiện tại cao đến thấp</option>
+          <option value="name">Tên A–Z</option>
+        </select></label>
+      </div>
+      <div class="actions"><button type="submit">Áp dụng bộ lọc</button><button id="${id('clear')}" type="button">Xóa bộ lọc</button></div>
+    </form>`;
+  $(id('direction')).value=defaultDirection;
+  $(id('form')).onsubmit=event=>{event.preventDefault();reload()};
+  for(const suffix of ['direction','min','sort'])$(id(suffix)).onchange=reload;
+  $(id('clear')).onclick=()=>{
+    $(id('form')).reset();
+    $(id('direction')).value=defaultDirection;
+    reload();
+  };
+}
+function setComparisonParams(params,prefix){
+  for(const [key,field] of [['search','search'],['direction','direction'],['minChange','min'],['sort','sort']]){
+    const value=$(prefix+'-filter-'+field).value;
+    if(value)params.set(key,value);
+  }
+}
 let yesterdayBusy=false,yesterdayRevision=0,yesterdayOffset=0;
 function yesterdayKey(){
   return {source:$('yesterday-source').value,category:$('yesterday-category').value};
@@ -260,6 +304,7 @@ async function yesterdayRead(offset=0,prefix=''){
   $('yesterday-pagination').hidden=true;
   try{
     const query=new URLSearchParams({view:'yesterday',source,category,offset:String(offset)});
+    setComparisonParams(query,'yesterday');
     const result=await request('/auth/admin/daily-scan/changes?'+query);
     if(revision!==yesterdayRevision)return;
     const days='Hôm nay '+dailyDate(result.day)+' · Hôm qua '+dailyDate(result.previousDay)+'. ';
@@ -267,7 +312,8 @@ async function yesterdayRead(offset=0,prefix=''){
     if(!result.baseline)detail='Nguồn này chưa có giá hôm qua trong ngành đã chọn.';
     else if(!result.observed)detail='Có '+dailyNumber.format(result.baseline)+' giá hôm qua. Bấm Quét giá hôm nay để đối chiếu.';
     else if(!result.matched)detail='Chưa có mã nào khớp giá ở cả hai ngày.';
-    else detail='Đối chiếu được '+dailyNumber.format(result.matched)+' / '+dailyNumber.format(result.observed)+' mặt hàng hôm nay.';
+    else detail='Đối chiếu được '+dailyNumber.format(result.matched)+' / '+dailyNumber.format(result.observed)+
+      ' mặt hàng hôm nay. Có '+dailyNumber.format(result.total)+' kết quả theo bộ lọc.';
     status.textContent=prefix+days+detail;
     $('yesterday-data').innerHTML=result.rows.map(row=>dailyRow(row,'changes')).join('');
     yesterdayOffset=offset;
@@ -359,6 +405,7 @@ async function loadDailyPrices(offset=0){
   $('daily-all-sources').disabled=!deals;
   $('daily-source').value=source;
   $('daily-limit-wrap').hidden=!deals;
+  $('daily-filters').hidden=view!=='changes';
   $('daily-data-status').textContent='Đang tải giá đã ghi nhận…';
   $('daily-data').textContent='';
   $('daily-pagination').hidden=true;
@@ -366,6 +413,7 @@ async function loadDailyPrices(offset=0){
     const params=new URLSearchParams({run,source,view,limit:String(dailyPageSize()),offset:String(offset)});
     if($('daily-against').value)params.set('against',$('daily-against').value);
     if(deals)params.set('perGroup',$('daily-limit').value);
+    if(view==='changes')setComparisonParams(params,'daily');
     const result=await request('/auth/admin/daily-scan/changes?'+params);
     if(version!==dailyRequestVersion)return;
     dailyOffset=offset;
@@ -375,7 +423,7 @@ async function loadDailyPrices(offset=0){
     const coverage=view!=='prices'?dailyBaseline(result):'';
     const empty=deals
       ?'Chưa có nhóm nào có ít nhất 2 sản phẩm giảm từ 20%.'
-      :view==='changes'?'Chưa ghi nhận biến động trong phạm vi đối chiếu.':'Chưa có giá cho nguồn này ở lượt đã chọn.';
+      :view==='changes'?'Không có sản phẩm phù hợp với bộ lọc trong hai lượt đã chọn.':'Chưa có giá cho nguồn này ở lượt đã chọn.';
     const pageLabel=rowCount
       ?'Hiển thị '+dailyNumber.format(offset+1)+'–'+dailyNumber.format(offset+rowCount)+' trên '+dailyNumber.format(total||offset+rowCount)+(deals?' nhóm.':' sản phẩm.')
       :empty;
@@ -481,5 +529,7 @@ $('profile-form').onsubmit=event=>{
  });
 };
 $('password-form').onsubmit=e=>{e.preventDefault();action(async()=>{await request('/auth/password',{currentPassword:$('current-password').value,password:samePassword('new-password','confirm-password')});$('password-form').reset();me=await request('/auth/me');message('Đã đổi mật khẩu và đăng xuất các phiên cũ.')})};
+comparisonControls('yesterday','all',()=>{if(!yesterdayBusy)yesterdayRead()});
+comparisonControls('daily','changed',()=>loadDailyPrices());
 try{me=await request('/auth/me');message('');if(me.setupAvailable){$('setup-panel').hidden=false}else if(location.pathname==='/activate'){if(!/^[a-f0-9]{64}$/.test(inviteToken))throw Error('Thiếu liên kết mời. Hãy mở lại liên kết quản trị gửi cho bạn.');$('invite-email').value=hash.get('email')||'';$('activate-panel').hidden=false}else if(me.user){$('member-panel').hidden=false;$('signed-in-email').textContent=me.user.email;$('admin-link').hidden=me.user.role!=='admin';if(location.pathname==='/admin'&&me.user.role==='admin'){$('admin-panel').hidden=false;if(location.hash==='#history'){$('daily-view').value='prices';$('daily-title').focus()}await Promise.all([refreshAdmin(),loadDailyRuns(),yesterdayCategories()])}else if(location.pathname==='/account'){$('account-panel').hidden=false;$('profile-name').value=me.profile?.name||'';$('profile-phone').value=me.profile?.phone||'';}else location.assign('/')}else $('login-panel').hidden=false}catch(e){message(e.message,true)}
 </script></body></html>

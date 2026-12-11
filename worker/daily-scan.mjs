@@ -404,6 +404,36 @@ async function dailyRankedDeals(db,snapshotQuery,limit,offset,perGroup){
   return {groups,total,perGroup,rows:groups.flatMap(group=>group.rows),hasMore:offset+groups.length<total};
 }
 
+const comparisonDirections={all:'',changed:'delta!=0',down:'delta<0',up:'delta>0',same:'delta=0'};
+const comparisonOrders={
+  amount:'ABS(delta) DESC',percent:'ABS(deltaPercent) DESC',
+  drop:'delta ASC',rise:'delta DESC',cheapest:'price ASC',highest:'price DESC',name:'name COLLATE NOCASE ASC'
+};
+async function comparisonPage(db,sql,table,args,params,{limit,offset,defaultDirection}){
+  const direction=params.get('direction')||defaultDirection;
+  const sort=params.get('sort')||'amount';
+  const search=(params.get('search')||'').trim();
+  const minimum=Number(params.get('minChange')||0);
+  if(!Object.hasOwn(comparisonDirections,direction)||!Object.hasOwn(comparisonOrders,sort)||
+    !Number.isFinite(minimum)||minimum<0||minimum>10000||search.length>120){
+    throw dailyBadRequest('Bộ lọc hoặc cách sắp xếp không hợp lệ.');
+  }
+  const conditions=['previousPrice IS NOT NULL'];
+  const bindings=[...args];
+  if(comparisonDirections[direction])conditions.push(comparisonDirections[direction]);
+  if(minimum>0){conditions.push('ABS(deltaPercent)>=?');bindings.push(minimum);}
+  for(const word of search.normalize('NFKC').split(/\s+/).filter(Boolean).slice(0,10)){
+    const lower=word.toLocaleLowerCase('vi'),title=lower.charAt(0).toLocaleUpperCase('vi')+lower.slice(1);
+    conditions.push("(instr(lower(COALESCE(name,'')),lower(?))>0 OR instr(lower(COALESCE(name,'')),lower(?))>0 OR instr(lower(COALESCE(name,'')),lower(?))>0 OR instr(productCode,?)>0 OR instr(itemId,?)>0)");
+    bindings.push(lower,title,lower.toLocaleUpperCase('vi'),word,word);
+  }
+  const filter=' FROM '+table+' WHERE '+conditions.join(' AND ');
+  const {total}=await db.prepare(sql+' SELECT COUNT(*) AS total'+filter).bind(...bindings).first();
+  const result=offset<total?await db.prepare(sql+' SELECT *'+filter+' ORDER BY '+comparisonOrders[sort]+
+    ',name COLLATE NOCASE, itemId LIMIT ? OFFSET ?').bind(...bindings,limit,offset).all():{results:[]};
+  return {total,rows:result.results,hasMore:offset+result.results.length<total};
+}
+
 async function dailyCompareYesterday(q,db,now=Date.now()){
   const day=dailyDate(now),previousDay=dailyDayBefore(day);
   const source=q.get('source')||'tgdd',category=q.get('category')||'';
@@ -441,10 +471,9 @@ async function dailyCompareYesterday(q,db,now=Date.now()){
   const counts=await db.prepare(sql+` SELECT COUNT(*) AS observed,COUNT(previousPrice) AS matched,
     (SELECT COUNT(*) FROM latest WHERE day=? AND seq=1 AND (?='' OR category=?)) AS baseline FROM comparison`)
     .bind(...args,previousDay,category,category).first();
-  const result=await db.prepare(sql+` SELECT * FROM comparison WHERE previousPrice IS NOT NULL
-    ORDER BY ABS(delta) DESC,name COLLATE NOCASE,itemId LIMIT ? OFFSET ?`).bind(...args,limit,offset).all();
-  return {day,previousDay,source,offset,limit,...counts,hasMore:offset+result.results.length<counts.matched,
-    rows:result.results.map(row=>({...row,source,group:dailyCategoryName(source,row.category)}))};
+  const filtered=await comparisonPage(db,sql,'comparison',args,q,{limit,offset,defaultDirection:'all'});
+  return {day,previousDay,source,offset,limit,...counts,...filtered,
+    rows:filtered.rows.map(row=>({...row,source,group:dailyCategoryName(source,row.category)}))};
 }
 
 export async function dailyScanChanges(url,db){
@@ -483,12 +512,13 @@ export async function dailyScanChanges(url,db){
     if(run.status==='running')return {...summary,...empty,pending:true};
     return {...summary,...await dailyRankedDeals(db,query,limit,offset,perGroup)};
   }
-  const changes=view==='changes';
-  const filter=changes?'WHERE delta!=0':'';
-  const order=changes?'ABS(delta) DESC,name ASC':'name COLLATE NOCASE ASC';
+  if(view==='changes'){
+    const filtered=await comparisonPage(db,query.sql,'observed_prices',query.args,q,{limit,offset,defaultDirection:'changed'});
+    return {...summary,...filtered,rows:filtered.rows.map(row=>dailyPublicPrice(row,query.legacy))};
+  }
   const result=await db.prepare(`${query.sql} SELECT * FROM observed_prices
-    ${filter} ORDER BY ${order},itemId LIMIT ? OFFSET ?`).bind(...query.args,limit,offset).all();
-  const total=changes?observed.changed:observed.observed;
+    ORDER BY name COLLATE NOCASE,itemId LIMIT ? OFFSET ?`).bind(...query.args,limit,offset).all();
+  const total=observed.observed;
   const rows=result.results.map(row=>dailyPublicPrice(row,query.legacy));
   return {...summary,total,hasMore:offset+rows.length<total,rows};
 }
