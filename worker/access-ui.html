@@ -238,7 +238,7 @@ function dailyRow(row,view){
   const product=safeUrl?'<a href="'+esc(row.url)+'" target="_blank" rel="noopener">'+label+'</a>':label;
   const ranked=view==='deals';
   const movement=view!=='prices'&&row.previousPrice!=null;
-  const metadata=[dailyNames[row.source],ranked?null:row.group||row.category,row.productCode,ranked?null:dailyTime(row.checkedAt)];
+  const metadata=[dailyNames[row.source],view==='changes'?row.brand:null,ranked?null:row.group||row.category,row.productCode,ranked?null:dailyTime(row.checkedAt)];
   const discount=ranked&&row.discountPercent!=null?'<span class="daily-rate">Giảm '+esc(dailyPercent.format(row.discountPercent))+'%</span>':'';
   const original=row.original==null?'—':'<del>'+esc(dailyPrice(row.original))+'</del>';
   return '<article class="daily-result'+(movement?'':' is-price')+'"><div class="daily-product">'+
@@ -259,6 +259,8 @@ function comparisonControls(prefix,defaultDirection,reload){
     <form id="${id('form')}" class="comparison-filters" aria-label="Bộ lọc so sánh giá">
       <div class="daily-controls">
         <label>Tìm sản phẩm<input id="${id('search')}" type="search" maxlength="120" placeholder="Tên hoặc mã sản phẩm"></label>
+        <label>Hãng<select id="${id('brand')}"><option value="">Tất cả hãng</option></select></label>
+        <label>Nhóm hàng<select id="${id('group')}"><option value="">Tất cả nhóm hàng</option></select></label>
         <label>Biến động<select id="${id('direction')}">
           <option value="all">Tất cả</option><option value="changed">Có thay đổi</option><option value="down">Giảm giá</option>
           <option value="up">Tăng giá</option><option value="same">Giữ nguyên</option>
@@ -278,7 +280,7 @@ function comparisonControls(prefix,defaultDirection,reload){
     </form>`;
   $(id('direction')).value=defaultDirection;
   $(id('form')).onsubmit=event=>{event.preventDefault();reload()};
-  for(const suffix of ['direction','min','sort'])$(id(suffix)).onchange=reload;
+  for(const suffix of ['brand','group','direction','min','sort'])$(id(suffix)).onchange=reload;
   $(id('clear')).onclick=()=>{
     $(id('form')).reset();
     $(id('direction')).value=defaultDirection;
@@ -286,9 +288,16 @@ function comparisonControls(prefix,defaultDirection,reload){
   };
 }
 function setComparisonParams(params,prefix){
-  for(const [key,field] of [['search','search'],['direction','direction'],['minChange','min'],['sort','sort']]){
+  for(const [key,field] of [['search','search'],['brand','brand'],['group','group'],['direction','direction'],['minChange','min'],['sort','sort']]){
     const value=$(prefix+'-filter-'+field).value;
     if(value)params.set(key,value);
+  }
+}
+function setComparisonFacets(prefix,facets){
+  for(const [field,label,values] of [['brand','Tất cả hãng',facets?.brands],['group','Tất cả nhóm hàng',facets?.groups]]){
+    const select=$(prefix+'-filter-'+field),selected=select.value;
+    select.innerHTML='<option value="">'+label+'</option>'+(values||[]).map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('');
+    select.value=values?.includes(selected)?selected:'';
   }
 }
 let yesterdayBusy=false,yesterdayRevision=0,yesterdayOffset=0;
@@ -307,6 +316,7 @@ async function yesterdayRead(offset=0,prefix=''){
     setComparisonParams(query,'yesterday');
     const result=await request('/auth/admin/daily-scan/changes?'+query);
     if(revision!==yesterdayRevision)return;
+    setComparisonFacets('yesterday',result.facets);
     const days='Hôm nay '+dailyDate(result.day)+' · Hôm qua '+dailyDate(result.previousDay)+'. ';
     let detail;
     if(!result.baseline)detail='Nguồn này chưa có giá hôm qua trong ngành đã chọn.';
@@ -324,6 +334,7 @@ async function yesterdayRead(offset=0,prefix=''){
 }
 async function yesterdayCategories(){
   const revision=++yesterdayRevision,source=$('yesterday-source').value;
+  setComparisonFacets('yesterday');
   const select=$('yesterday-category');
   select.textContent='';
   $('yesterday-scan').disabled=$('yesterday-compare').disabled=true;
@@ -379,7 +390,7 @@ async function yesterdayScan(){
   }
 }
 $('yesterday-source').onchange=yesterdayCategories;
-$('yesterday-category').onchange=()=>yesterdayRead();
+$('yesterday-category').onchange=()=>{setComparisonFacets('yesterday');return yesterdayRead()};
 $('yesterday-compare').onclick=()=>yesterdayRead();
 $('yesterday-scan').onclick=yesterdayScan;
 $('yesterday-prev').onclick=()=>yesterdayRead(Math.max(0,yesterdayOffset-50));
@@ -395,6 +406,7 @@ function dailyBaseline(result){
 function dailyPageSize(){
   return $('daily-view').value==='deals'?5:50;
 }
+let comparisonScope='';
 async function loadDailyPrices(offset=0){
   const version=++dailyRequestVersion;
   const run=$('daily-run').value,view=$('daily-view').value;
@@ -413,9 +425,15 @@ async function loadDailyPrices(offset=0){
     const params=new URLSearchParams({run,source,view,limit:String(dailyPageSize()),offset:String(offset)});
     if($('daily-against').value)params.set('against',$('daily-against').value);
     if(deals)params.set('perGroup',$('daily-limit').value);
-    if(view==='changes')setComparisonParams(params,'daily');
+    if(view==='changes'){
+      const scope=[run,source,params.get('against')].join(':');
+      if(scope!==comparisonScope)setComparisonFacets('daily');
+      comparisonScope=scope;
+      setComparisonParams(params,'daily');
+    }
     const result=await request('/auth/admin/daily-scan/changes?'+params);
     if(version!==dailyRequestVersion)return;
+    if(view==='changes')setComparisonFacets('daily',result.facets);
     dailyOffset=offset;
     const total=Number(result.total)||0;
     const entries=deals?result.groups:result.rows;

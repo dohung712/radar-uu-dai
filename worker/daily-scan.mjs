@@ -57,6 +57,20 @@ function dailyCategoryName(source,category){
   return DAILY_DIMS[source].categories.find(item=>item.id===category)?.name||category;
 }
 
+function dailyCategorySql(source,column){
+  const literal=value=>"'"+String(value).replaceAll("'","''")+"'";
+  const cases=DAILY_DIMS[source].categories.map(({id,name})=>'WHEN '+literal(id)+' THEN '+literal(name));
+  return `(CASE ${column} ${cases.join(' ')} ELSE ${column} END)`;
+}
+
+function dailyManualPrices(source){
+  if(source==='used')return {
+    table:'radar_used_prices',item:'unit_id',code:'product_code',sector:'category',
+    brand:"json_extract(product_json,'$.brand')",group:"json_extract(product_json,'$.group')"
+  };
+  return {table:source==='dmx'?'radar_dmx_prices':'radar_prices',item:'code',code:'code',sector:'sector',brand:'brand',group:'product_group'};
+}
+
 function dailyError(error){
   return String(error?.message||'Lỗi đọc nguồn').replace(/[\u0000-\u001f\u007f]+/g,' ').slice(0,220);
 }
@@ -127,6 +141,7 @@ function dailyPriceRows(result,job){
     const group=sourceGroup&&sourceGroup!=='Chưa phân nhóm'?sourceGroup:dailyCategoryName(job.source,job.category);
     return [{
       itemId,code,category:job.category,group,groupKey:group.toLocaleLowerCase('vi'),
+      brand:typeof product.brand==='string'?product.brand.normalize('NFKC').trim().slice(0,180):'',
       name:String(product.name||code).slice(0,240),price:product.price,
       original:Number.isFinite(product.original)&&product.original>0?product.original:null,
       checkedAt,url:String(product.url||'').slice(0,640)
@@ -179,17 +194,18 @@ async function dailyReadJob(job,runId,ctx,catalogApi,usedCatalogApi,db){
 function dailyInsertPrices(db,runId,source,rows,token){
   const statements=[];
   // The lease guard prevents a stale runner from writing after another caller takes over.
-  for(let i=0;i<rows.length;i+=8){
-    const batch=rows.slice(i,i+8);
-    const values=batch.flatMap(row=>[runId,source,row.itemId,row.code,row.category,row.group,row.groupKey,row.name,row.price,row.original,row.checkedAt,row.url]);
+  for(let i=0;i<rows.length;i+=7){
+    const batch=rows.slice(i,i+7);
+    const values=batch.flatMap(row=>[runId,source,row.itemId,row.code,row.category,row.group,row.groupKey,row.name,row.price,row.original,row.checkedAt,row.url,row.brand||null]);
     statements.push(db.prepare(`INSERT INTO radar_timed_scan_prices
-      (run_id,source,item_id,product_code,category,product_group,group_key,name,price,original,checked_at,url)
-      SELECT * FROM (VALUES ${batch.map(()=>'(?,?,?,?,?,?,?,?,?,?,?,?)').join(',')})
+      (run_id,source,item_id,product_code,category,product_group,group_key,name,price,original,checked_at,url,brand)
+      SELECT * FROM (VALUES ${batch.map(()=>'(?,?,?,?,?,?,?,?,?,?,?,?,?)').join(',')})
       WHERE EXISTS (SELECT 1 FROM radar_timed_scan_runs WHERE id=? AND lease_token=?)
       ON CONFLICT(run_id,source,item_id) DO UPDATE SET
         product_code=excluded.product_code, category=excluded.category, product_group=excluded.product_group,
         group_key=excluded.group_key, name=excluded.name, price=excluded.price,
-        original=excluded.original, checked_at=excluded.checked_at, url=excluded.url
+        original=excluded.original, checked_at=excluded.checked_at, url=excluded.url,
+        brand=COALESCE(excluded.brand,radar_timed_scan_prices.brand)
       WHERE excluded.checked_at>radar_timed_scan_prices.checked_at`).bind(...values,runId,token));
   }
   return statements;
@@ -346,6 +362,8 @@ function dailySnapshotQuery(run,previous,source){
     sql:`WITH observed_prices AS (
       SELECT current.name,current.source,current.item_id AS itemId,current.product_code AS productCode,
         current.category,${group} AS product_group,${groupKey} AS group_key,
+        ${legacy?'NULL':'current.brand'} AS saved_brand,${priorLegacy?'NULL':'prior.brand'} AS previous_brand,
+        ${priorLegacy?'NULL':'prior.product_group'} AS previous_group,
         CASE WHEN current.source='used' THEN 'used' ELSE 'new' END AS product_kind,
         current.price,current.original,prior.price AS previousPrice,current.price-prior.price AS delta,
         (current.price-prior.price)*100.0/prior.price AS deltaPercent,
@@ -361,8 +379,8 @@ function dailySnapshotQuery(run,previous,source){
 }
 
 function dailyPublicPrice(row,legacy){
-  const {product_group,group_key,product_kind,within_group,group_count,same_product,...publicPrice}=row;
-  const group=legacy?dailyCategoryName(row.source,row.category):product_group;
+  const {product_group,group_key,product_kind,within_group,group_count,same_product,saved_brand,previous_brand,previous_group,...publicPrice}=row;
+  const group=row.group||(legacy?dailyCategoryName(row.source,row.category):product_group);
   return {...publicPrice,group};
 }
 
@@ -409,29 +427,39 @@ const comparisonOrders={
   amount:'ABS(delta) DESC',percent:'ABS(deltaPercent) DESC',
   drop:'delta ASC',rise:'delta DESC',cheapest:'price ASC',highest:'price DESC',name:'name COLLATE NOCASE ASC'
 };
+const emptyFacets={brands:[],groups:[]};
 async function comparisonPage(db,sql,table,args,params,{limit,offset,defaultDirection}){
   const direction=params.get('direction')||defaultDirection;
   const sort=params.get('sort')||'amount';
   const search=(params.get('search')||'').trim();
   const minimum=Number(params.get('minChange')||0);
+  const brand=(params.get('brand')||'').trim();
+  const group=(params.get('group')||'').trim();
   if(!Object.hasOwn(comparisonDirections,direction)||!Object.hasOwn(comparisonOrders,sort)||
-    !Number.isFinite(minimum)||minimum<0||minimum>10000||search.length>120){
+    !Number.isFinite(minimum)||minimum<0||minimum>10000||search.length>120||brand.length>180||group.length>180){
     throw dailyBadRequest('Bộ lọc hoặc cách sắp xếp không hợp lệ.');
   }
   const conditions=['previousPrice IS NOT NULL'];
   const bindings=[...args];
   if(comparisonDirections[direction])conditions.push(comparisonDirections[direction]);
   if(minimum>0){conditions.push('ABS(deltaPercent)>=?');bindings.push(minimum);}
+  if(brand){conditions.push('brand=?');bindings.push(brand);}
+  if(group){conditions.push('"group"=?');bindings.push(group);}
   for(const word of search.normalize('NFKC').split(/\s+/).filter(Boolean).slice(0,10)){
     const lower=word.toLocaleLowerCase('vi'),title=lower.charAt(0).toLocaleUpperCase('vi')+lower.slice(1);
     conditions.push("(instr(lower(COALESCE(name,'')),lower(?))>0 OR instr(lower(COALESCE(name,'')),lower(?))>0 OR instr(lower(COALESCE(name,'')),lower(?))>0 OR instr(productCode,?)>0 OR instr(itemId,?)>0)");
     bindings.push(lower,title,lower.toLocaleUpperCase('vi'),word,word);
   }
   const filter=' FROM '+table+' WHERE '+conditions.join(' AND ');
-  const {total}=await db.prepare(sql+' SELECT COUNT(*) AS total'+filter).bind(...bindings).first();
+  const [{total},{results:options}]=await Promise.all([
+    db.prepare(sql+' SELECT COUNT(*) AS total'+filter).bind(...bindings).first(),
+    db.prepare(sql+` SELECT DISTINCT brand,"group" FROM ${table} WHERE previousPrice IS NOT NULL`).bind(...args).all()
+  ]);
+  const choices=key=>[...new Set(options.map(row=>row[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
+  const facets={brands:choices('brand'),groups:choices('group')};
   const result=offset<total?await db.prepare(sql+' SELECT *'+filter+' ORDER BY '+comparisonOrders[sort]+
     ',name COLLATE NOCASE, itemId LIMIT ? OFFSET ?').bind(...bindings,limit,offset).all():{results:[]};
-  return {total,rows:result.results,hasMore:offset+result.results.length<total};
+  return {total,facets,rows:result.results,hasMore:offset+result.results.length<total};
 }
 
 async function dailyCompareYesterday(q,db,now=Date.now()){
@@ -442,26 +470,32 @@ async function dailyCompareYesterday(q,db,now=Date.now()){
     (category&&!DAILY_DIMS[source].categories.some(item=>item.id===category))){
     throw dailyBadRequest('Chọn nguồn và ngành hàng hợp lệ.');
   }
-  const used=source==='used';
-  const manualTable=used?'radar_used_prices':source==='dmx'?'radar_dmx_prices':'radar_prices';
-  const item=used?'unit_id':'code',code=used?'product_code':'code',sector=used?'category':'sector';
+  const manual=dailyManualPrices(source);
+  const groupName=dailyCategorySql(source,'c.category');
+  const unclassified="(product_group IS NULL OR product_group IN ('','Chưa phân nhóm',"+dailyCategorySql(source,'category')+'))';
   const sql=`WITH observations AS (
-    SELECT day,${item} AS item_id,${code} AS product_code,${sector} AS category,
+    SELECT day,${manual.item} AS item_id,${manual.code} AS product_code,${manual.sector} AS category,
       json_extract(product_json,'$.name') AS name,price,json_extract(product_json,'$.original') AS original,
-      checked_at,json_extract(product_json,'$.url') AS url
-    FROM ${manualTable} WHERE day IN (?,?)
+      checked_at,json_extract(product_json,'$.url') AS url,${manual.brand} AS brand,${manual.group} AS product_group
+    FROM ${manual.table} WHERE day IN (?,?)
     UNION ALL
-    SELECT p.day,p.item_id,p.product_code,p.category,p.name,p.price,p.original,p.checked_at,p.url
+    SELECT p.day,p.item_id,p.product_code,p.category,p.name,p.price,p.original,p.checked_at,p.url,NULL,NULL
     FROM radar_daily_scan_prices p JOIN radar_daily_scan_runs r ON r.day=p.day
     WHERE p.day IN (?,?) AND p.source=? AND r.status!='running'
     UNION ALL
-    SELECT r.day,p.item_id,p.product_code,p.category,p.name,p.price,p.original,p.checked_at,p.url
+    SELECT r.day,p.item_id,p.product_code,p.category,p.name,p.price,p.original,p.checked_at,p.url,p.brand,p.product_group
     FROM radar_timed_scan_runs r JOIN radar_timed_scan_prices p ON p.run_id=r.id
     WHERE r.day IN (?,?) AND p.source=? AND r.status!='running'
   ), latest AS (
-    SELECT *,ROW_NUMBER() OVER (PARTITION BY day,item_id,product_code ORDER BY checked_at DESC) AS seq FROM observations
+    SELECT *,ROW_NUMBER() OVER (PARTITION BY day,item_id,product_code ORDER BY checked_at DESC) AS seq,
+      FIRST_VALUE(brand) OVER (PARTITION BY item_id,product_code ORDER BY (brand IS NULL OR brand=''),checked_at DESC) AS known_brand,
+      FIRST_VALUE(CASE WHEN NOT ${unclassified} THEN product_group END) OVER (PARTITION BY item_id,product_code
+        ORDER BY ${unclassified},checked_at DESC) AS known_group
+    FROM observations
   ), comparison AS (
     SELECT c.name,c.item_id AS itemId,c.product_code AS productCode,c.category,c.price,c.original,c.checked_at AS checkedAt,c.url,
+      COALESCE(NULLIF(c.brand,''),NULLIF(c.known_brand,'')) AS brand,
+      COALESCE(c.known_group,${groupName}) AS "group",
       p.price AS previousPrice,p.checked_at AS previousCheckedAt,c.price-p.price AS delta,
       (c.price-p.price)*100.0/p.price AS deltaPercent
     FROM latest c LEFT JOIN latest p ON p.day=? AND p.seq=1 AND p.item_id=c.item_id AND p.product_code=c.product_code
@@ -472,8 +506,7 @@ async function dailyCompareYesterday(q,db,now=Date.now()){
     (SELECT COUNT(*) FROM latest WHERE day=? AND seq=1 AND (?='' OR category=?)) AS baseline FROM comparison`)
     .bind(...args,previousDay,category,category).first();
   const filtered=await comparisonPage(db,sql,'comparison',args,q,{limit,offset,defaultDirection:'all'});
-  return {day,previousDay,source,offset,limit,...counts,...filtered,
-    rows:filtered.rows.map(row=>({...row,source,group:dailyCategoryName(source,row.category)}))};
+  return {day,previousDay,source,offset,limit,...counts,...filtered,rows:filtered.rows.map(row=>({...row,source}))};
 }
 
 export async function dailyScanChanges(url,db){
@@ -492,7 +525,7 @@ export async function dailyScanChanges(url,db){
   }
   const run=await dailySnapshot(db,q.get('run'),day);
   const base={day:run?.day??day??dailyDate(Date.now()),slot:run?.slot??null,source,view,observed:0,matched:0};
-  const empty={total:0,hasMore:false,rows:[],...(view==='deals'?{groups:[],perGroup}:{} )};
+  const empty={total:0,hasMore:false,rows:[],...(view==='deals'?{groups:[],perGroup}:{}),...(view==='changes'?{facets:emptyFacets}:{})};
   if(!run)return {...base,previousDay:null,previousSlot:null,previousStatus:null,previousAvailable:false,...empty};
   let previous=await dailyPreviousSnapshot(db,run);
   const against=q.get('against');
@@ -513,7 +546,20 @@ export async function dailyScanChanges(url,db){
     return {...summary,...await dailyRankedDeals(db,query,limit,offset,perGroup)};
   }
   if(view==='changes'){
-    const filtered=await comparisonPage(db,query.sql,'observed_prices',query.args,q,{limit,offset,defaultDirection:'changed'});
+    const manual=dailyManualPrices(source);
+    const groupName=dailyCategorySql(source,'o.category');
+    const sql=`${query.sql}, manual_meta AS (
+      SELECT ${manual.item} AS itemId,${manual.code} AS productCode,${manual.brand} AS brand,${manual.group} AS product_group,
+        ROW_NUMBER() OVER (PARTITION BY ${manual.item},${manual.code} ORDER BY checked_at DESC) AS seq
+      FROM ${manual.table} WHERE day IN (?,?)
+    ), comparison AS (
+      SELECT o.*,COALESCE(NULLIF(o.saved_brand,''),NULLIF(o.previous_brand,''),NULLIF(m.brand,'')) AS brand,
+        COALESCE(CASE WHEN o.product_group NOT IN ('','Chưa phân nhóm',o.category,${groupName}) THEN o.product_group END,
+          NULLIF(NULLIF(m.product_group,''),'Chưa phân nhóm'),
+          NULLIF(o.previous_group,''),${groupName}) AS "group"
+      FROM observed_prices o LEFT JOIN manual_meta m ON m.seq=1 AND m.itemId=o.itemId AND m.productCode=o.productCode
+    )`;
+    const filtered=await comparisonPage(db,sql,'comparison',[...query.args,run.day,previous.day],q,{limit,offset,defaultDirection:'changed'});
     return {...summary,...filtered,rows:filtered.rows.map(row=>dailyPublicPrice(row,query.legacy))};
   }
   const result=await db.prepare(`${query.sql} SELECT * FROM observed_prices

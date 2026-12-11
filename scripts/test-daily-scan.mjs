@@ -39,8 +39,8 @@ async function catalogApi(url,_ctx,options){
   const source=q.get('retailer'),category=q.get('sector'),page=Number(q.get('page'));
   let products=[],remaining=0;
   if(source==='tgdd'&&category==='dtdd'){
-    products=page===0?[mockProduct('100001',nextDay?900000:1000000,'thegioididong')]:
-      [mockProduct('100002',nextDay?2200000:2000000,'thegioididong')];
+    products=page===0?[{...mockProduct('100001',nextDay?900000:1000000,'thegioididong'),brand:'Samsung',group:'Điện thoại Android'}]:
+      [{...mockProduct('100002',nextDay?2200000:2000000,'thegioididong'),brand:'Apple',group:'iPhone'}];
     remaining=page===0?1:0;
   }
   if(source==='dmx'&&category==='tu-lanh')products=[mockProduct('100001',4000000,'dienmayxanh')];
@@ -93,15 +93,21 @@ try{
     assert.equal(missing.baseline,1);
     assert.equal(missing.observed,0);
     db.sqlite.prepare('INSERT INTO radar_prices(day,code,sector,product_group,brand,price,checked_at,product_json) VALUES (?,?,?,?,?,?,?,?)')
-      .run('2026-12-11','100001','dtdd','Điện thoại','Kiểm tra',90000,checkedAt,JSON.stringify({name:'Máy thử',original:200000,url:'https://www.thegioididong.com/'}));
+      .run('2026-12-11','100001','dtdd','Điện thoại Android','Kiểm tra',90000,checkedAt,JSON.stringify({name:'Máy thử',original:200000,url:'https://www.thegioididong.com/'}));
     const compared=await dailyScanChanges(yesterday,db);
     assert.equal(compared.matched,1);
     assert.equal(compared.rows[0].previousPrice,100000);
     assert.equal(compared.rows[0].delta,-10000);
+    assert.deepEqual(compared.facets,{brands:['Kiểm tra'],groups:['Điện thoại Android']});
     yesterday.searchParams.set('search','100001');
     yesterday.searchParams.set('direction','down');
     yesterday.searchParams.set('minChange','10');
+    yesterday.searchParams.set('brand','Kiểm tra');
+    yesterday.searchParams.set('group','Điện thoại Android');
     assert.equal((await dailyScanChanges(yesterday,db)).total,1);
+    yesterday.searchParams.set('group','iPhone');
+    assert.equal((await dailyScanChanges(yesterday,db)).total,0);
+    yesterday.searchParams.set('group','Điện thoại Android');
     yesterday.searchParams.set('minChange','11');
     const filtered=await dailyScanChanges(yesterday,db);
     assert.equal(filtered.total,0);
@@ -166,6 +172,16 @@ try{
   const firstDrop=await dailyScanChanges(sorted,db);
   assert.equal(firstDrop.rows[0].delta,-100000);
   assert.equal(firstDrop.hasMore,true);
+  assert.deepEqual(firstDrop.facets,{brands:['Apple','Samsung'],groups:['Điện thoại Android','iPhone']});
+  const narrowed=runQuery(second.id,'tgdd','changes',{direction:'down',sort:'drop',brand:'Samsung',group:'Điện thoại Android'});
+  assert.deepEqual((await dailyScanChanges(narrowed,db)).rows.map(row=>row.productCode),['100001']);
+  narrowed.searchParams.set('brand','Apple');
+  const unmatched=await dailyScanChanges(narrowed,db);
+  assert.deepEqual(unmatched.rows,[]);
+  assert.deepEqual(unmatched.facets,firstDrop.facets);
+  db.sqlite.prepare("UPDATE radar_timed_scan_prices SET brand=NULL WHERE source='tgdd' AND product_code='100001'").run();
+  narrowed.searchParams.set('brand','Kiểm tra');
+  assert.deepEqual((await dailyScanChanges(narrowed,db)).rows.map(row=>row.productCode),['100001']);
   sorted.searchParams.set('direction','up');
   assert.equal((await dailyScanChanges(sorted,db)).rows[0].delta,200000);
   sorted.searchParams.set('sort','invalid');
