@@ -13,6 +13,7 @@ function promotionOptions(raw={}){
 }
 function loadPromotionOptions(){try{return promotionOptions(JSON.parse(localStorage.getItem(PROMOTION_KEY))||{})}catch{return promotionOptions()}}
 let promoOptions=loadPromotionOptions(),promotionTimer=null;
+const posterAccount=$('radar-account')?.dataset;
 let posterPage=0,posterRevision=-1,posterExpiresAt=0,posterProducts=[],posterShop=null,posterLoading=false;
 const posterImages=new Map(),posterImageCache=new Map();
 let posterExport=null,posterExportJob=0,posterSharing=false;
@@ -191,7 +192,16 @@ function posterHeader(c,batch){
 }
 function posterFooter(c){
   const contact=promoOptions.employeeContact||posterShop.contact||'';
-  if(promoOptions.employeeName||contact){
+  if(posterAccount){
+    const signature=[posterAccount.contactName,posterAccount.contactPhone].filter(Boolean).join(' ');
+    if(signature){
+      // Keep the signature separate from prices and the address so it stays legible in shared images.
+      posterRound(c,56,1132,968,50,25,'#fff8d4c9');
+      c.save();c.textAlign='center';
+      posterFitText(c,signature,540,1167,910,27,'#5a3c29');
+      c.restore();
+    }
+  }else if(promoOptions.employeeName||contact){
     posterRound(c,56,1132,968,50,25,'#fff8d4');
     if(promoOptions.employeeName&&contact){
       posterFitText(c,promoOptions.employeeName,78,1167,420,24,'#281b23');
@@ -328,7 +338,7 @@ $('poster-zoom').onclick=()=>{const button=$('poster-zoom'),zoomed=button.getAtt
 function applyPosterPurpose(mode){const internal=mode==='internal',previous=$('poster-layout').value;$('poster-purpose').value=internal?'internal':'marketing';$('poster-marketing-options').hidden=internal;const values=internal?['list-10','list-20','list-30']:['single','collection'];$('poster-layout').innerHTML=values.map(v=>'<option value="'+v+'">'+(v==='single'?'Một sản phẩm · ảnh nổi bật':v==='collection'?'Bộ ưu đãi · tối đa 4 sản phẩm/ảnh':'Danh sách '+v.slice(5)+' sản phẩm/ảnh')+'</option>').join('');$('poster-layout').value=values.includes(previous)?previous:internal?'list-'+Math.min(30,displayLimit()):'single';posterPage=0}
 function updatePromotionOptions(immediate=false){
   promoOptions=promotionOptions({
-    employeeName:$('poster-employee-name').value,employeeContact:$('poster-employee-contact').value,
+    employeeName:posterAccount?'':$('poster-employee-name').value,employeeContact:posterAccount?'':$('poster-employee-contact').value,
     showTime:$('poster-show-time').checked,timeText:$('poster-time-text').value,timeSize:$('poster-time-size').value,
     slogan:$('poster-slogan').value,sloganCustom:$('poster-slogan-custom').value
   });
@@ -340,7 +350,12 @@ function updatePromotionOptions(immediate=false){
   if(immediate===true)drawPoster();
   else promotionTimer=setTimeout(()=>{if(posterValid())drawPoster()},250);
 }
-$('poster-employee-name').value=promoOptions.employeeName;$('poster-employee-contact').value=promoOptions.employeeContact;
+$('poster-employee-name').value=posterAccount?posterAccount.contactName:promoOptions.employeeName;
+$('poster-employee-contact').value=posterAccount?posterAccount.contactPhone:promoOptions.employeeContact;
+if(posterAccount){
+  $('poster-employee-name').readOnly=$('poster-employee-contact').readOnly=true;
+  $('poster-account-contact').hidden=false;
+}
 $('poster-show-time').checked=promoOptions.showTime;$('poster-time-text').value=promoOptions.timeText;$('poster-time-size').value=promoOptions.timeSize;
 $('poster-slogan').value=promoOptions.slogan;$('poster-slogan-custom').value=promoOptions.sloganCustom;
 $('poster-slogan-custom-field').hidden=promoOptions.slogan!=='custom';

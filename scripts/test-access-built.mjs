@@ -11,6 +11,11 @@ try{
  const me=await (await call('/auth/me',{cookie:admin})).json();const invite=await (await call('/auth/admin/invite',{method:'POST',cookie:admin,csrf:me.csrf,data:{email:'viewer@example.com'}})).json();
  const token=new URLSearchParams(new URL(invite.link).hash.slice(1)).get('token');const activated=await call('/auth/activate',{method:'POST',data:{token,password:'Fixture-only-viewer-1234'}});const viewer=activated.headers.get('set-cookie').split(';')[0];
  const page=await call('/',{cookie:viewer});assert.equal(page.status,200);const html=await page.text();assert(html.includes('viewer@example.com'));assert(!html.includes('Quản trị Radar'));assert(html.includes('id="share-poster"'));assert.equal(page.headers.get('cache-control'),'no-store');
+ const viewerStatus=await (await call('/auth/me',{cookie:viewer})).json();
+ assert.equal((await call('/auth/profile',{method:'POST',cookie:viewer,csrf:viewerStatus.csrf,data:{name:'Nguyễn Văn An',phone:'0912345678'}})).status,200);
+ const viewerWithContact=await (await call('/',{cookie:viewer})).text();
+ assert(viewerWithContact.includes('data-contact-name="Văn An" data-contact-phone="0912345678"'));
+ assert(!viewerWithContact.includes('href="/admin#history"'));
  assert(html.includes('<body data-radar-role="viewer">'));
  assert.equal((await call('/api/config',{cookie:viewer})).status,200);assert.equal((await (await call('/api/config?retailer=dmx',{cookie:viewer})).json()).sectors.length,30);assert.equal((await call('/download/radar-windows.zip',{cookie:viewer})).status,403);assert.equal((await call('/admin',{cookie:viewer})).status,403);
  for(const path of ['/api/used/config','/api/used/compare','/api/price-history','/auth/admin/daily-scan','/auth/admin/daily-scan/changes']){
@@ -76,6 +81,7 @@ try{
    assert.equal(DB.sqlite.prepare('SELECT COUNT(*) AS n FROM radar_prices').get().n,0);
  }finally{globalThis.fetch=realFetch}
  const adminPage=await (await call('/',{cookie:admin})).text();assert(adminPage.includes('Quản trị Radar'));
+ assert(adminPage.includes('href="/admin#history"'));
  await call('/auth/admin/revoke',{method:'POST',cookie:admin,csrf:me.csrf,data:{email:'viewer@example.com'}});assert.equal((await call('/api/config',{cookie:viewer})).status,401);
  // The login/invite UI is valid module JavaScript, and there is no public registration endpoint.
  const portal=fs.readFileSync('worker/access-ui.html','utf8');const script=portal.match(/<script type="module">([\s\S]*?)<\/script>/)[1];

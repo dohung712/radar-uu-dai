@@ -163,6 +163,12 @@ try{
   assert.equal(morningChanges.previousSlot,'21:10');
   assert.equal(morningChanges.matched,2);
   assert.equal(morningChanges.rows.length,0);
+  const selectedTrial=runQuery(third.id,'tgdd');
+  selectedTrial.searchParams.set('against',trialId);
+  const comparedTrial=await dailyScanChanges(selectedTrial,db);
+  assert.equal(comparedTrial.previousDay,trialDay);
+  assert.equal(comparedTrial.previousSlot,'legacy');
+  assert.equal(comparedTrial.matched,1);
   assert.deepEqual((await listDailyScanRuns(db)).runs.map(r=>r.id),[third.id,second.id,first.id,trialId]);
 
   // Rank only >=20% against the original price. Prefer the stronger retailer for a duplicate new SKU.

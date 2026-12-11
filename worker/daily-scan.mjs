@@ -334,6 +334,9 @@ function dailySnapshotQuery(run,previous,source){
   const legacy=run.slot==='legacy';
   const table=legacy?'radar_daily_scan_prices':'radar_timed_scan_prices';
   const key=legacy?'day':'run_id';
+  const priorLegacy=previous.slot==='legacy';
+  const priorTable=priorLegacy?'radar_daily_scan_prices':'radar_timed_scan_prices';
+  const priorKey=priorLegacy?'day':'run_id';
   const group=legacy?'current.category':'current.product_group';
   const groupKey=legacy?'current.category':'current.group_key';
   const sourceFilter=source==='all'?'':' AND current.source=?';
@@ -350,7 +353,7 @@ function dailySnapshotQuery(run,previous,source){
         (current.original-current.price) AS discountAmount,
         (current.original-current.price)*100.0/current.original AS discountPercent
       FROM ${table} current
-      LEFT JOIN ${table} prior ON prior.${key}=? AND prior.source=current.source AND prior.item_id=current.item_id
+      LEFT JOIN ${priorTable} prior ON prior.${priorKey}=? AND prior.source=current.source AND prior.item_id=current.item_id
         AND prior.product_code=current.product_code
       WHERE current.${key}=?${sourceFilter}
     )`
@@ -418,7 +421,13 @@ export async function dailyScanChanges(url,db){
   const base={day:run?.day??day??dailyDate(Date.now()),slot:run?.slot??null,source,view,observed:0,matched:0};
   const empty={total:0,hasMore:false,rows:[],...(view==='deals'?{groups:[],perGroup}:{} )};
   if(!run)return {...base,previousDay:null,previousSlot:null,previousStatus:null,previousAvailable:false,...empty};
-  const previous=await dailyPreviousSnapshot(db,run);
+  let previous=await dailyPreviousSnapshot(db,run);
+  const against=q.get('against');
+  if(against){
+    const baseline=await dailySnapshot(db,against);
+    if(baseline.scheduled_at>=run.scheduled_at||baseline.status==='running')throw dailyBadRequest('Chọn lượt đã lưu trước lượt quét hiện tại.');
+    previous={day:baseline.day,slot:baseline.slot,status:baseline.status,key:baseline.slot==='legacy'?baseline.day:baseline.id};
+  }
   const summary={...base,runId:run.id,previousDay:previous.day,previousSlot:previous.slot,
     previousAvailable:!!previous.key,previousStatus:previous.status};
   const query=dailySnapshotQuery(run,previous,source);

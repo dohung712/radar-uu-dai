@@ -38,4 +38,13 @@ run('applyPosterPurpose("internal");drawPoster()');assert.equal(el('poster-purpo
 run('applyPosterPurpose("marketing");drawPoster()');assert.equal(el('poster-layout').value,'single');assert(!el('poster-marketing-options').hidden);assert(el('download-poster').disabled);
 run('posterImages.set(p.code,{naturalWidth:200,naturalHeight:300});drawPoster()');assert(!el('download-poster').disabled);
 const callbacks=[];el('poster-canvas').toBlob=fn=>callbacks.push(fn);run('drawPoster()');el('poster-employee-name').value='Người tư vấn khác';el('poster-employee-name').oninput();callbacks[0](new Blob(['old']));assert.equal(run('posterExport'),null);callbacks[1](new Blob(['new']));assert(run('posterExport.key').includes('Người tư vấn khác'));
+el('radar-account').dataset={contactName:'Văn An',contactPhone:'0912345678'};
+const accountContext=vm.createContext({...c,p:c.p});
+const accountRun=source=>vm.runInContext(source,accountContext);
+accountRun(script.slice(0,script.lastIndexOf('try{\n  const config=')));
+drawn.length=0;
+accountRun('posterProducts=[p];posterShop={...DEFAULT_SHOP};posterRevision=selectedRevision;posterExpiresAt=Date.now()+60000;posterImages.set(p.code,{naturalWidth:200,naturalHeight:300});drawPoster()');
+assert(drawn.includes('Văn An 0912345678'));
+assert(!drawn.includes('Người tư vấn khác'));
+assert(el('poster-employee-name').readOnly);
 console.log('Marketing size and slogans, page-specific maximum, optional campaign time, staff details and current PNG export passed');

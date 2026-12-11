@@ -63,6 +63,9 @@
     <form id="access-request-form">
       <label for="request-name">Họ và tên</label>
       <input id="request-name" name="name" autocomplete="name" required maxlength="80">
+      <label for="request-phone">Số điện thoại chính để khách liên hệ</label>
+      <input id="request-phone" name="phone" type="tel" autocomplete="tel" required maxlength="32" placeholder="Ví dụ: 0912345678">
+      <p class="hint">Tên rút gọn và số này sẽ hiện trên ảnh truyền thông bạn tạo sau khi được cấp quyền.</p>
       <label for="request-email">Email muốn dùng để đăng nhập</label>
       <input id="request-email" name="email" type="email" autocomplete="email" autocapitalize="off" required maxlength="254">
       <label for="request-unit">Cửa hàng hoặc bộ phận (không bắt buộc)</label>
@@ -79,9 +82,10 @@
 <section id="admin-panel" hidden>
   <h1>Quản trị Radar</h1>
   <p>Quản trị chính <strong>dohung712@gmail.com</strong>. Tài khoản mới đăng nhập bằng mật khẩu mặc định <strong>123456</strong> và đổi trong mục Tài khoản.</p>
-  <div class="daily-section" aria-labelledby="daily-title">
+  <nav class="actions" aria-label="Mục quản trị"><a class="button primary" href="#history">Lịch sử quét giá</a><a class="button" href="#access-requests">Duyệt cấp quyền</a></nav>
+  <div id="history" class="daily-section" aria-labelledby="daily-title">
     <div class="topline">
-      <h2 id="daily-title">Kết quả quét 06:00 và 21:10</h2>
+      <h2 id="daily-title" tabindex="-1">Lịch sử quét giá · 06:00 và 21:10</h2>
       <button id="daily-refresh" type="button">Tải lại kết quả</button>
     </div>
     <p class="hint">Radar lưu giá theo từng lượt, tính theo giờ Việt Nam. Ưu đãi theo nhóm lấy 2–5 sản phẩm giảm từ 20% so với giá gốc. Giá tăng hoặc giảm được đối chiếu với mốc quét liền trước.</p>
@@ -89,6 +93,7 @@
     <div id="daily-results" hidden>
       <div class="daily-controls">
         <label>Lượt quét<select id="daily-run"></select></label>
+        <label>So với lượt<select id="daily-against"><option value="">Mốc liền trước</option></select></label>
         <label>Xem<select id="daily-view"><option value="deals">Ưu đãi theo nhóm</option><option value="prices">Giá đã ghi nhận</option><option value="changes">Giá tăng hoặc giảm</option></select></label>
         <label>Nguồn<select id="daily-source"><option value="all" id="daily-all-sources">Tất cả nguồn</option><option value="tgdd">Thế Giới Di Động</option><option value="dmx">Điện Máy Xanh</option><option value="used">Máy cũ ĐMX</option></select></label>
         <label id="daily-limit-wrap">Tối đa mỗi nhóm<select id="daily-limit"><option value="5">5 sản phẩm</option><option value="4">4 sản phẩm</option><option value="3">3 sản phẩm</option><option value="2">2 sản phẩm</option></select></label>
@@ -129,10 +134,10 @@
   <h2>Danh sách được cấp quyền</h2>
   <div id="users" class="roster"></div>
 </section>
-<section id="account-panel" hidden><h1>Tài khoản của bạn</h1><p>Quyền được quản trị quản lý theo email. Đổi mật khẩu sẽ đăng xuất các phiên cũ trên máy khác.</p><form id="password-form"><label for="current-password">Mật khẩu hiện tại</label><input id="current-password" type="password" autocomplete="current-password" minlength="1" maxlength="128" required><label for="new-password">Mật khẩu mới</label><input id="new-password" type="password" autocomplete="new-password" minlength="1" maxlength="128" required><label for="confirm-password">Nhập lại mật khẩu mới</label><input id="confirm-password" type="password" autocomplete="new-password" minlength="1" maxlength="128" required><div class="actions"><button class="primary" type="submit">Đổi mật khẩu</button></div></form></section></div>
+<section id="account-panel" hidden><h1>Tài khoản của bạn</h1><p>Quyền được quản trị quản lý theo email. Đổi mật khẩu sẽ đăng xuất các phiên cũ trên máy khác.</p><h2>Liên hệ trên ảnh truyền thông</h2><form id="profile-form"><label for="profile-name">Họ và tên</label><input id="profile-name" autocomplete="name" maxlength="80" required><label for="profile-phone">Số điện thoại chính để khách liên hệ</label><input id="profile-phone" type="tel" autocomplete="tel" maxlength="32" required><p class="hint">Ảnh dùng hai từ cuối trong họ tên và số điện thoại này.</p><div class="actions"><button class="primary" type="submit">Lưu liên hệ</button></div></form><h2>Đổi mật khẩu</h2><form id="password-form"><label for="current-password">Mật khẩu hiện tại</label><input id="current-password" type="password" autocomplete="current-password" minlength="1" maxlength="128" required><label for="new-password">Mật khẩu mới</label><input id="new-password" type="password" autocomplete="new-password" minlength="1" maxlength="128" required><label for="confirm-password">Nhập lại mật khẩu mới</label><input id="confirm-password" type="password" autocomplete="new-password" minlength="1" maxlength="128" required><div class="actions"><button class="primary" type="submit">Đổi mật khẩu</button></div></form></section></div>
 </main><script type="module">
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let me=null,busy=false;const hash=new URLSearchParams(location.hash.slice(1)),inviteToken=hash.get('token')||'';if(location.hash)history.replaceState(null,'',location.pathname);
+let me=null,busy=false;const hash=new URLSearchParams(location.hash.slice(1)),inviteToken=hash.get('token')||'';if(location.pathname==='/activate'&&location.hash)history.replaceState(null,'',location.pathname);
 function message(text,error=false){$('page-message').textContent=text;$('page-message').classList.toggle('error',error)}
 async function request(path,body){const r=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json','X-Radar-CSRF':me?.csrf||''}:{},...(body?{body:JSON.stringify(body)}:{})});let j;try{j=await r.json()}catch{throw Error('Chưa kết nối được máy chủ đăng nhập. Hãy tải lại trang.')}if(!r.ok)throw Error(j.error||'Không thực hiện được.');return j}
 async function action(fn,report=message){
@@ -157,10 +162,10 @@ async function users(){const j=await request('/auth/admin/users');const labels={
 async function accessRequests(){
   const {requests}=await request('/auth/admin/requests');
   $('requests-status').textContent=requests.length?'':'Chưa có yêu cầu nào chờ duyệt.';
-  $('access-requests').innerHTML=requests.map(({email,name,unit,requestedAt})=>{
+  $('access-requests').innerHTML=requests.map(({email,name,unit,phone,requestedAt})=>{
     const date=new Date(requestedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
     return '<article class="person"><strong>'+esc(name)+'</strong><span>'+esc(email)+'</span>'+
-      (unit?'<small>'+esc(unit)+'</small>':'')+'<small>Đã gửi '+esc(date)+'</small>'+
+      (phone?'<small>Số liên hệ '+esc(phone)+'</small>':'')+(unit?'<small>'+esc(unit)+'</small>':'')+'<small>Đã gửi '+esc(date)+'</small>'+
       '<div class="actions"><button type="button" class="primary" data-grant-request="'+esc(email)+'">Cấp quyền</button>'+
       '<button type="button" data-dismiss-request="'+esc(email)+'">Bỏ qua</button></div></article>';
   }).join('');
@@ -186,6 +191,10 @@ function dailyRunLabel(run){
 function dailyRunSummary(){
   const run=dailyRuns.find(item=>item.id===$('daily-run').value);
   if(!run)return;
+  const against=$('daily-against'),selected=against.value;
+  const earlier=dailyRuns.filter(item=>(item.scheduledAt||item.startedAt)<(run.scheduledAt||run.startedAt)&&item.status!=='running');
+  against.innerHTML='<option value="">Mốc liền trước</option>'+earlier.map(item=>'<option value="'+esc(item.id)+'">'+esc(dailyRunLabel(item))+'</option>').join('');
+  against.value=earlier.some(item=>item.id===selected)?selected:'';
   const state=dailyStates[run.status]||'Chưa rõ trạng thái';
   const updated=run.finishedAt||run.updatedAt||run.startedAt;
   $('daily-summary').textContent=state+(updated?' · Cập nhật '+dailyTime(updated):'')+
@@ -249,6 +258,7 @@ async function loadDailyPrices(offset=0){
   $('daily-pagination').hidden=true;
   try{
     const params=new URLSearchParams({run,source,view,limit:String(dailyPageSize()),offset:String(offset)});
+    if($('daily-against').value)params.set('against',$('daily-against').value);
     if(deals)params.set('perGroup',$('daily-limit').value);
     const result=await request('/auth/admin/daily-scan/changes?'+params);
     if(version!==dailyRequestVersion)return;
@@ -296,6 +306,7 @@ async function loadDailyRuns(){
 }
 $('daily-refresh').onclick=loadDailyRuns;
 $('daily-run').onchange=()=>{dailyRunSummary();return loadDailyPrices()};
+$('daily-against').onchange=()=>loadDailyPrices();
 $('daily-view').onchange=()=>loadDailyPrices();
 $('daily-limit').onchange=()=>loadDailyPrices();
 $('daily-source').onchange=()=>{
@@ -326,8 +337,9 @@ $('access-request-form').onsubmit=event=>{
     const email=$('request-email').value.trim();
     const name=$('request-name').value.trim();
     const unit=$('request-unit').value.trim();
+    const phone=$('request-phone').value.trim();
     if(!name)throw Error('Vui lòng nhập họ và tên.');
-    await request('/auth/access-request',{email,name,unit});
+    await request('/auth/access-request',{email,name,unit,phone});
     $('access-request-form').reset();
     if(!$('login-email').value)$('login-email').value=email;
     requestMessage('Đã gửi yêu cầu. Chờ quản trị xác nhận, sau đó quay lại đây để đăng nhập.');
@@ -353,6 +365,15 @@ $('access-requests').onclick=event=>{
 };
 $('users').onclick=e=>{const add=e.target.closest('[data-invite]'),remove=e.target.closest('[data-revoke]');if(add&&confirm(add.dataset.status==='active'?'Tạo liên kết đặt lại mật khẩu cho '+add.dataset.invite+'? Các phiên cũ sẽ đăng xuất.':'Cấp quyền cho '+add.dataset.invite+' với mật khẩu mặc định 123456?'))action(()=>invite(add.dataset.invite,add.dataset.status==='active'));if(remove&&confirm('Thu hồi quyền của '+remove.dataset.revoke+'? Tài khoản sẽ không truy cập được nữa.'))action(async()=>{await request('/auth/admin/revoke',{email:remove.dataset.revoke});$('invite-result').hidden=true;await users();message('Đã thu hồi quyền và các phiên đăng nhập.')})};
 $('copy-invite').onclick=async()=>{try{await navigator.clipboard.writeText($('invite-link').value);message('Đã sao chép liên kết.')}catch{$('invite-link').focus();$('invite-link').select();message('Đã chọn liên kết. Anh nhấn giữ / sao chép để gửi riêng.')}};
+$('profile-form').onsubmit=event=>{
+ event.preventDefault();
+ action(async()=>{
+  const result=await request('/auth/profile',{name:$('profile-name').value,phone:$('profile-phone').value});
+  $('profile-name').value=result.profile.name;
+  $('profile-phone').value=result.profile.phone;
+  message('Đã lưu liên hệ. Ảnh truyền thông mới sẽ dùng thông tin này.');
+ });
+};
 $('password-form').onsubmit=e=>{e.preventDefault();action(async()=>{await request('/auth/password',{currentPassword:$('current-password').value,password:samePassword('new-password','confirm-password')});$('password-form').reset();me=await request('/auth/me');message('Đã đổi mật khẩu và đăng xuất các phiên cũ.')})};
-try{me=await request('/auth/me');message('');if(me.setupAvailable){$('setup-panel').hidden=false}else if(location.pathname==='/activate'){if(!/^[a-f0-9]{64}$/.test(inviteToken))throw Error('Thiếu liên kết mời. Hãy mở lại liên kết quản trị gửi cho bạn.');$('invite-email').value=hash.get('email')||'';$('activate-panel').hidden=false}else if(me.user){$('member-panel').hidden=false;$('signed-in-email').textContent=me.user.email;$('admin-link').hidden=me.user.role!=='admin';if(location.pathname==='/admin'&&me.user.role==='admin'){$('admin-panel').hidden=false;await Promise.all([refreshAdmin(),loadDailyRuns()])}else if(location.pathname==='/account')$('account-panel').hidden=false;else location.assign('/')}else $('login-panel').hidden=false}catch(e){message(e.message,true)}
+try{me=await request('/auth/me');message('');if(me.setupAvailable){$('setup-panel').hidden=false}else if(location.pathname==='/activate'){if(!/^[a-f0-9]{64}$/.test(inviteToken))throw Error('Thiếu liên kết mời. Hãy mở lại liên kết quản trị gửi cho bạn.');$('invite-email').value=hash.get('email')||'';$('activate-panel').hidden=false}else if(me.user){$('member-panel').hidden=false;$('signed-in-email').textContent=me.user.email;$('admin-link').hidden=me.user.role!=='admin';if(location.pathname==='/admin'&&me.user.role==='admin'){$('admin-panel').hidden=false;if(location.hash==='#history'){$('daily-view').value='prices';$('daily-title').focus()}await Promise.all([refreshAdmin(),loadDailyRuns()])}else if(location.pathname==='/account'){$('account-panel').hidden=false;$('profile-name').value=me.profile?.name||'';$('profile-phone').value=me.profile?.phone||'';}else location.assign('/')}else $('login-panel').hidden=false}catch(e){message(e.message,true)}
 </script></body></html>

@@ -28,6 +28,14 @@ function accessRequestField(value, label, maxLength, required=false){
   return clean;
 }
 function accessCookie(value,seconds=ACCESS_SESSION_SECONDS){return ACCESS_COOKIE+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+seconds}
+function accessPhone(value){
+  const phone=accessRequestField(value,'Số điện thoại',32,true).replace(/[ ().-]/g,'');
+  if(!/^(?:0\d{9,10}|\+[1-9]\d{7,14})$/.test(phone))accessFail('Số điện thoại chưa hợp lệ. Ví dụ: 0912345678.',400);
+  return phone;
+}
+function accessProfile(db,email){
+  return db.prepare('SELECT full_name AS name,phone FROM radar_contact_profiles WHERE email=?').bind(email).first();
+}
 function accessToken(request){const value=(request.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(ACCESS_COOKIE+'='))?.slice(ACCESS_COOKIE.length+1);return /^[a-f0-9]{64}$/.test(value||'')?value:null}
 export async function accessSession(request,env){
   const token=accessToken(request);if(!token)return null;
@@ -72,13 +80,16 @@ export async function accessGate(request,env,html){
         await accessLimit(request,env,'access-request',6,600);
         const email=accessEmail(body.email);
         const name=accessRequestField(body.name,'Họ tên',80,true);
+        const phone=accessPhone(body.phone);
         const unit=accessRequestField(body.unit,'Cửa hàng / bộ phận',100);
         // Keep the same response for a new request, a duplicate, and an existing account.
         await env.DB.prepare(`
-          INSERT OR IGNORE INTO radar_access_requests (email, name, unit, requested_at)
-          SELECT ?, ?, ?, ?
+          INSERT INTO radar_access_requests (email, name, unit, requested_at, phone)
+          SELECT ?, ?, ?, ?, ?
           WHERE NOT EXISTS (SELECT 1 FROM radar_users WHERE email=? AND (status='active' OR role='admin'))
-        `).bind(email,name,unit,Date.now(),email).run();
+          ON CONFLICT(email) DO UPDATE SET phone=excluded.phone
+          WHERE radar_access_requests.phone IS NULL AND radar_access_requests.name=excluded.name
+        `).bind(email,name,unit,Date.now(),phone,email).run();
         return {response:accessJson({ok:true},202)};
       }
       if(path==='/auth/setup'){
@@ -112,6 +123,12 @@ export async function accessGate(request,env,html){
       if(path==='/auth/logout'){
         await env.DB.prepare('DELETE FROM radar_sessions WHERE token_hash=?').bind(session.token_hash).run();return {response:accessJson({ok:true},200,{'Set-Cookie':accessCookie('',0)})};
       }
+      if(path==='/auth/profile'){
+        const name=accessRequestField(body.name,'Họ tên',80,true),phone=accessPhone(body.phone);
+        await env.DB.prepare(`INSERT INTO radar_contact_profiles(email,full_name,phone) VALUES(?,?,?)
+          ON CONFLICT(email) DO UPDATE SET full_name=excluded.full_name,phone=excluded.phone`).bind(session.email,name,phone).run();
+        return {response:accessJson({profile:{name,phone}})};
+      }
       if(path==='/auth/password'){
         await accessLimit(request,env,'password',8);
         const user=await env.DB.prepare('SELECT * FROM radar_users WHERE email=?').bind(session.email).first();
@@ -130,13 +147,15 @@ export async function accessGate(request,env,html){
         if(path==='/auth/admin/grant'){
           const existing=await env.DB.prepare('SELECT status FROM radar_users WHERE email=?').bind(email).first();
           if(existing?.status==='active'){
-            await env.DB.prepare('DELETE FROM radar_access_requests WHERE email=?').bind(email).run();
             return {response:accessJson({ok:true,email,mode:'existing',loginUrl:url.origin+'/login'})};
           }
           const salt=accessRandom(),passwordHash=await accessHash('123456',salt,env.RADAR_ACCESS_PEPPER),now=Date.now();
           const granted=await env.DB.batch([
             env.DB.prepare('INSERT INTO radar_users(email,role,status,password_hash,salt,created_at,updated_at) VALUES(?,\'viewer\',\'active\',?,?,?,?) ON CONFLICT(email) DO UPDATE SET status=\'active\',password_hash=excluded.password_hash,salt=excluded.salt,invite_hash=NULL,updated_at=excluded.updated_at WHERE radar_users.status!=\'active\'').bind(email,passwordHash,salt,now,now),
             env.DB.prepare('DELETE FROM radar_sessions WHERE email=? AND EXISTS(SELECT 1 FROM radar_users WHERE email=? AND salt=?)').bind(email,email,salt),env.DB.prepare('DELETE FROM radar_invites WHERE email=? AND EXISTS(SELECT 1 FROM radar_users WHERE email=? AND salt=?)').bind(email,email,salt),
+            env.DB.prepare(`INSERT OR IGNORE INTO radar_contact_profiles(email,full_name,phone)
+              SELECT email,name,phone FROM radar_access_requests WHERE email=? AND phone IS NOT NULL
+              AND EXISTS(SELECT 1 FROM radar_users WHERE email=? AND salt=?)`).bind(email,email,salt),
             env.DB.prepare('DELETE FROM radar_access_requests WHERE email=? AND EXISTS(SELECT 1 FROM radar_users WHERE email=? AND status=\'active\')').bind(email,email)
           ]);
           if(granted[0].meta.changes!==1)return {response:accessJson({ok:true,email,mode:'existing',loginUrl:url.origin+'/login'})};
@@ -148,6 +167,8 @@ export async function accessGate(request,env,html){
             env.DB.prepare('INSERT INTO radar_users(email,role,status,invite_hash,created_at,updated_at) VALUES(?,\'viewer\',\'invited\',?,?,?) ON CONFLICT(email) DO UPDATE SET status=\'invited\',password_hash=NULL,salt=NULL,invite_hash=excluded.invite_hash,updated_at=excluded.updated_at').bind(email,hash,now,now),
             env.DB.prepare('DELETE FROM radar_sessions WHERE email=?').bind(email),env.DB.prepare('DELETE FROM radar_invites WHERE email=?').bind(email),
             env.DB.prepare('INSERT INTO radar_invites(token_hash,email,expires_at) VALUES(?,?,?)').bind(hash,email,expiresAt),
+            env.DB.prepare(`INSERT OR IGNORE INTO radar_contact_profiles(email,full_name,phone)
+              SELECT email,name,phone FROM radar_access_requests WHERE email=? AND phone IS NOT NULL`).bind(email),
             env.DB.prepare('DELETE FROM radar_access_requests WHERE email=?').bind(email)
           ]);
           return {response:accessJson({ok:true,email,expiresAt,link:url.origin+'/activate#token='+token+'&email='+encodeURIComponent(email)})};
@@ -165,12 +186,12 @@ export async function accessGate(request,env,html){
       await accessHash('runtime-probe-not-a-user-password',accessRandom(),env.RADAR_ACCESS_PEPPER);
       return {response:accessJson({ready:true})};
     }
-    if(path==='/auth/me')return {response:accessJson({user:session?{email:session.email,role:session.role}:null,csrf:session?.csrf||null,setupAvailable:await accessOwnerSetup(request,env)})};
+    if(path==='/auth/me')return {response:accessJson({user:session?{email:session.email,role:session.role}:null,profile:session?await accessProfile(env.DB,session.email):null,csrf:session?.csrf||null,setupAvailable:await accessOwnerSetup(request,env)})};
     if(path==='/auth/admin/requests'){
       if(!session)accessFail('Vui lòng đăng nhập.',401);
       if(session.role!=='admin'||session.email!==ACCESS_ADMIN)accessFail('Không có quyền quản trị.',403);
       const requests=await env.DB.prepare(`
-        SELECT email, name, unit, requested_at AS requestedAt
+        SELECT email, name, unit, phone, requested_at AS requestedAt
         FROM radar_access_requests
         ORDER BY requested_at DESC, email
       `).all();
@@ -189,10 +210,12 @@ export async function accessGate(request,env,html){
       if(path==='/')return {response:new Response(null,{status:303,headers:accessHeaders({Location:'/login'})})};
       return {response:accessJson({error:'Vui lòng đăng nhập bằng email đã được cấp quyền.'},401)};
     }
-    return {user:{email:session.email,role:session.role}};
+    return {user:{email:session.email,role:session.role,...(path==='/'?{profile:await accessProfile(env.DB,session.email)}:{})}};
   }catch(e){return {response:accessJson({error:e.status?e.message:'Không xử lý được đăng nhập. Vui lòng thử lại sau.'},e.status||503)}}
 }
 export function accessAppHeader(user){
-  const email=user.email.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  return '<div style="padding:12px 18px;background:#e9f0fb;display:flex;gap:14px;flex-wrap:wrap;font:14px system-ui"><span>Đã đăng nhập: '+email+'</span><a href="/account">Tài khoản / Đăng xuất</a>'+(user.role==='admin'?'<a href="/admin">Quản trị Radar</a>':'')+'</div>';
+  const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const name=String(user.profile?.name||'').trim().split(/\s+/).slice(-2).join(' ');
+  const links=user.role==='admin'?'<a href="/admin">Quản trị Radar</a><a href="/admin#history">Lịch sử quét giá</a>':'';
+  return '<div id="radar-account" data-contact-name="'+escapeHtml(name)+'" data-contact-phone="'+escapeHtml(user.profile?.phone)+'" style="padding:12px 18px;background:#e9f0fb;display:flex;gap:14px;flex-wrap:wrap;font:14px system-ui"><span>Đã đăng nhập: '+escapeHtml(user.email)+'</span><a href="/account">Tài khoản / Đăng xuất</a>'+links+'</div>';
 }

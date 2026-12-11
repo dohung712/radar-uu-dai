@@ -29,6 +29,14 @@ const elements=new Map(),element=id=>{if(!elements.has(id))elements.set(id,{valu
 element('view').value='all';element('result-limit').value='20';
 const context=vm.createContext({document:{getElementById:element,querySelectorAll:()=>[]},console,Intl,Date,Map,Set,setTimeout,clearTimeout,AbortSignal,Blob,URL});
 const script=clientSource();vm.runInContext(script.slice(0,script.lastIndexOf('try{\n  const config=')),context);
+assert.equal(vm.runInContext(`productSecondary({
+  name:'OPPO Reno16F 5G 8GB/256GB',brand:'OPPO',group:'Điện thoại',
+  model:'Điện thoại OPPO Reno16F 5G 8GB/256GB',retailerName:'Thế Giới Di Động'
+})`,context),'<small>Điện thoại</small>');
+assert(vm.runInContext(`productSecondary({
+  name:'OPPO Reno16F 5G 8GB/256GB', brand:'OPPO',group:'Điện thoại',
+  model:'Điện thoại OPPO Reno16F 5G 8GB/256GB',variant:'Tím'
+})`,context).includes('<small>Tím</small>'));
 context.fixture=fixture;context.higher=higher;context.phone=phone;let variantCalls=0;
 context.fetch=async path=>{if(path.includes('/api/variants')){variantCalls++;return {ok:true,json:async()=>({products:[phone,higher],problems:[]})}}return {ok:true,json:async()=>({stores:[{name:'Đà Nẵng'}],checkedAt:stamp})}};
 vm.runInContext('data=fixture;sectors=[{id:"dtdd",name:"Điện thoại"}];',context);
