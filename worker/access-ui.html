@@ -82,7 +82,22 @@
 <section id="admin-panel" hidden>
   <h1>Quản trị Radar</h1>
   <p>Quản trị chính <strong>dohung712@gmail.com</strong>. Tài khoản mới đăng nhập bằng mật khẩu mặc định <strong>123456</strong> và đổi trong mục Tài khoản.</p>
-  <nav class="actions" aria-label="Mục quản trị"><a class="button primary" href="#history">Lịch sử quét giá</a><a class="button" href="#access-requests">Duyệt cấp quyền</a></nav>
+  <nav class="actions" aria-label="Mục quản trị"><a class="button primary" href="#yesterday">So sánh với hôm qua</a><a class="button" href="#history">Lịch sử quét giá</a><a class="button" href="#access-requests">Duyệt cấp quyền</a></nav>
+  <div id="yesterday" class="daily-section" aria-labelledby="yesterday-title">
+    <h2 id="yesterday-title">So sánh giá với hôm qua</h2>
+    <p class="hint">Dùng giá ghi nhận mới nhất của đúng mã sản phẩm ở mỗi ngày. Nếu hôm nay chưa có, chọn ngành và bấm Quét giá hôm nay.</p>
+    <div class="daily-controls">
+      <label>Nguồn<select id="yesterday-source"><option value="tgdd">Thế Giới Di Động</option><option value="dmx">Điện Máy Xanh</option><option value="used">Máy cũ ĐMX</option></select></label>
+      <label>Ngành hàng<select id="yesterday-category"></select></label>
+    </div>
+    <div class="actions">
+      <button id="yesterday-compare" type="button">Xem giá đã có</button>
+      <button id="yesterday-scan" class="primary" type="button">Quét giá hôm nay</button>
+    </div>
+    <p id="yesterday-status" role="status" aria-live="polite"></p>
+    <div id="yesterday-data" class="daily-data"></div>
+    <div id="yesterday-pagination" class="actions" hidden><button id="yesterday-prev" type="button">Trang trước</button><button id="yesterday-next" type="button">Trang sau</button></div>
+  </div>
   <div id="history" class="daily-section" aria-labelledby="daily-title">
     <div class="topline">
       <h2 id="daily-title" tabindex="-1">Lịch sử quét giá · 06:00 và 21:10</h2>
@@ -232,6 +247,97 @@ function dailyGroup(group){
   return '<section class="daily-group"><h3>'+heading+'</h3><p>'+esc(dailyNumber.format(group.total))+
     ' sản phẩm đạt ngưỡng</p>'+group.rows.map(row=>dailyRow(row,'deals')).join('')+'</section>';
 }
+let yesterdayBusy=false,yesterdayRevision=0,yesterdayOffset=0;
+function yesterdayKey(){
+  return {source:$('yesterday-source').value,category:$('yesterday-category').value};
+}
+async function yesterdayRead(offset=0,prefix=''){
+  const revision=++yesterdayRevision,{source,category}=yesterdayKey();
+  if(!category)return;
+  const status=$('yesterday-status');
+  status.textContent='Đang đọc giá đã ghi nhận…';
+  $('yesterday-data').textContent='';
+  $('yesterday-pagination').hidden=true;
+  try{
+    const query=new URLSearchParams({view:'yesterday',source,category,offset:String(offset)});
+    const result=await request('/auth/admin/daily-scan/changes?'+query);
+    if(revision!==yesterdayRevision)return;
+    const days='Hôm nay '+dailyDate(result.day)+' · Hôm qua '+dailyDate(result.previousDay)+'. ';
+    let detail;
+    if(!result.baseline)detail='Nguồn này chưa có giá hôm qua trong ngành đã chọn.';
+    else if(!result.observed)detail='Có '+dailyNumber.format(result.baseline)+' giá hôm qua. Bấm Quét giá hôm nay để đối chiếu.';
+    else if(!result.matched)detail='Chưa có mã nào khớp giá ở cả hai ngày.';
+    else detail='Đối chiếu được '+dailyNumber.format(result.matched)+' / '+dailyNumber.format(result.observed)+' mặt hàng hôm nay.';
+    status.textContent=prefix+days+detail;
+    $('yesterday-data').innerHTML=result.rows.map(row=>dailyRow(row,'changes')).join('');
+    yesterdayOffset=offset;
+    $('yesterday-pagination').hidden=!offset&&!result.hasMore;
+    $('yesterday-prev').disabled=offset===0;
+    $('yesterday-next').disabled=!result.hasMore;
+  }catch(error){if(revision===yesterdayRevision)status.textContent='Chưa đối chiếu được. '+error.message}
+}
+async function yesterdayCategories(){
+  const revision=++yesterdayRevision,source=$('yesterday-source').value;
+  const select=$('yesterday-category');
+  select.textContent='';
+  $('yesterday-scan').disabled=$('yesterday-compare').disabled=true;
+  try{
+    const data=await request(source==='used'?'/api/used/config':'/api/config?retailer='+source);
+    if(revision!==yesterdayRevision)return;
+    select.innerHTML=(data.categories||data.sectors).map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('');
+    $('yesterday-scan').disabled=$('yesterday-compare').disabled=false;
+    await yesterdayRead();
+  }catch(error){if(revision===yesterdayRevision)$('yesterday-status').textContent='Chưa tải được ngành hàng. '+error.message}
+}
+async function yesterdayPages(path,query,consume){
+  for(let page=0;page<=100;page++){
+    const result=await request(path+'?'+new URLSearchParams({...query,page:String(page),fresh:'1'}));
+    consume(result);
+    if(result.remaining<=0)return;
+    if(!result.scanned)break;
+  }
+  throw Error('Nguồn còn trang chưa đọc được.');
+}
+async function yesterdayScan(){
+  const {source,category}=yesterdayKey();
+  if(yesterdayBusy||!category)return;
+  yesterdayBusy=true;const status=$('yesterday-status');
+  ++yesterdayRevision;
+  for(const id of ['source','category','scan','compare','prev','next'])$('yesterday-'+id).disabled=true;
+  status.textContent='Đang lấy giá hôm nay từ nguồn…';
+  let detail='';
+  try{
+    if(source==='used'){
+      const groups=new Map();
+      await yesterdayPages('/api/used/groups',{category},result=>{
+        for(const group of result.groups)groups.set(group.cateCode+':'+group.modelCode,group);
+      });
+      const scan=Date.now().toString(36)+'_compare',problems=[];
+      let done=0;
+      for(const group of groups.values()){
+        try{await yesterdayPages('/api/used/items',{category,scan,cate:group.cateCode,model:group.modelCode},()=>{});}
+        catch(error){problems.push(error.message)}
+        status.textContent='Đã kiểm tra '+(++done)+' / '+groups.size+' model máy cũ…';
+      }
+      if(problems.length)detail='Còn '+problems.length+' model chưa quét đủ. ';
+    }else{
+      await yesterdayPages('/api/catalog',{retailer:source,sector:category},result=>{
+        if(result.historySaved===false)throw Error('Chưa lưu được giá vào lịch sử.');
+      });
+    }
+  }catch(error){detail='Quét chưa đủ. '+error.message+' '}
+  finally{
+    yesterdayBusy=false;
+    for(const id of ['source','category','scan','compare'])$('yesterday-'+id).disabled=false;
+    await yesterdayRead(0,detail);
+  }
+}
+$('yesterday-source').onchange=yesterdayCategories;
+$('yesterday-category').onchange=()=>yesterdayRead();
+$('yesterday-compare').onclick=()=>yesterdayRead();
+$('yesterday-scan').onclick=yesterdayScan;
+$('yesterday-prev').onclick=()=>yesterdayRead(Math.max(0,yesterdayOffset-50));
+$('yesterday-next').onclick=()=>yesterdayRead(yesterdayOffset+50);
 function dailyBaseline(result){
   if(!result.previousDay)return '';
   const earlier=(result.previousSlot&&result.previousSlot!=='legacy'?result.previousSlot+' · ':'')+dailyDate(result.previousDay);
@@ -375,5 +481,5 @@ $('profile-form').onsubmit=event=>{
  });
 };
 $('password-form').onsubmit=e=>{e.preventDefault();action(async()=>{await request('/auth/password',{currentPassword:$('current-password').value,password:samePassword('new-password','confirm-password')});$('password-form').reset();me=await request('/auth/me');message('Đã đổi mật khẩu và đăng xuất các phiên cũ.')})};
-try{me=await request('/auth/me');message('');if(me.setupAvailable){$('setup-panel').hidden=false}else if(location.pathname==='/activate'){if(!/^[a-f0-9]{64}$/.test(inviteToken))throw Error('Thiếu liên kết mời. Hãy mở lại liên kết quản trị gửi cho bạn.');$('invite-email').value=hash.get('email')||'';$('activate-panel').hidden=false}else if(me.user){$('member-panel').hidden=false;$('signed-in-email').textContent=me.user.email;$('admin-link').hidden=me.user.role!=='admin';if(location.pathname==='/admin'&&me.user.role==='admin'){$('admin-panel').hidden=false;if(location.hash==='#history'){$('daily-view').value='prices';$('daily-title').focus()}await Promise.all([refreshAdmin(),loadDailyRuns()])}else if(location.pathname==='/account'){$('account-panel').hidden=false;$('profile-name').value=me.profile?.name||'';$('profile-phone').value=me.profile?.phone||'';}else location.assign('/')}else $('login-panel').hidden=false}catch(e){message(e.message,true)}
+try{me=await request('/auth/me');message('');if(me.setupAvailable){$('setup-panel').hidden=false}else if(location.pathname==='/activate'){if(!/^[a-f0-9]{64}$/.test(inviteToken))throw Error('Thiếu liên kết mời. Hãy mở lại liên kết quản trị gửi cho bạn.');$('invite-email').value=hash.get('email')||'';$('activate-panel').hidden=false}else if(me.user){$('member-panel').hidden=false;$('signed-in-email').textContent=me.user.email;$('admin-link').hidden=me.user.role!=='admin';if(location.pathname==='/admin'&&me.user.role==='admin'){$('admin-panel').hidden=false;if(location.hash==='#history'){$('daily-view').value='prices';$('daily-title').focus()}await Promise.all([refreshAdmin(),loadDailyRuns(),yesterdayCategories()])}else if(location.pathname==='/account'){$('account-panel').hidden=false;$('profile-name').value=me.profile?.name||'';$('profile-phone').value=me.profile?.phone||'';}else location.assign('/')}else $('login-panel').hidden=false}catch(e){message(e.message,true)}
 </script></body></html>

@@ -404,10 +404,54 @@ async function dailyRankedDeals(db,snapshotQuery,limit,offset,perGroup){
   return {groups,total,perGroup,rows:groups.flatMap(group=>group.rows),hasMore:offset+groups.length<total};
 }
 
+async function dailyCompareYesterday(q,db,now=Date.now()){
+  const day=dailyDate(now),previousDay=dailyDayBefore(day);
+  const source=q.get('source')||'tgdd',category=q.get('category')||'';
+  const offset=Number(q.get('offset')||0),limit=50;
+  if(!DAILY_SOURCES.includes(source)||!Number.isInteger(offset)||offset<0||offset>100000||
+    (category&&!DAILY_DIMS[source].categories.some(item=>item.id===category))){
+    throw dailyBadRequest('Chọn nguồn và ngành hàng hợp lệ.');
+  }
+  const used=source==='used';
+  const manualTable=used?'radar_used_prices':source==='dmx'?'radar_dmx_prices':'radar_prices';
+  const item=used?'unit_id':'code',code=used?'product_code':'code',sector=used?'category':'sector';
+  const sql=`WITH observations AS (
+    SELECT day,${item} AS item_id,${code} AS product_code,${sector} AS category,
+      json_extract(product_json,'$.name') AS name,price,json_extract(product_json,'$.original') AS original,
+      checked_at,json_extract(product_json,'$.url') AS url
+    FROM ${manualTable} WHERE day IN (?,?)
+    UNION ALL
+    SELECT p.day,p.item_id,p.product_code,p.category,p.name,p.price,p.original,p.checked_at,p.url
+    FROM radar_daily_scan_prices p JOIN radar_daily_scan_runs r ON r.day=p.day
+    WHERE p.day IN (?,?) AND p.source=? AND r.status!='running'
+    UNION ALL
+    SELECT r.day,p.item_id,p.product_code,p.category,p.name,p.price,p.original,p.checked_at,p.url
+    FROM radar_timed_scan_runs r JOIN radar_timed_scan_prices p ON p.run_id=r.id
+    WHERE r.day IN (?,?) AND p.source=? AND r.status!='running'
+  ), latest AS (
+    SELECT *,ROW_NUMBER() OVER (PARTITION BY day,item_id,product_code ORDER BY checked_at DESC) AS seq FROM observations
+  ), comparison AS (
+    SELECT c.name,c.item_id AS itemId,c.product_code AS productCode,c.category,c.price,c.original,c.checked_at AS checkedAt,c.url,
+      p.price AS previousPrice,p.checked_at AS previousCheckedAt,c.price-p.price AS delta,
+      (c.price-p.price)*100.0/p.price AS deltaPercent
+    FROM latest c LEFT JOIN latest p ON p.day=? AND p.seq=1 AND p.item_id=c.item_id AND p.product_code=c.product_code
+    WHERE c.day=? AND c.seq=1 AND (?='' OR c.category=?)
+  )`;
+  const args=[day,previousDay,day,previousDay,source,day,previousDay,source,previousDay,day,category,category];
+  const counts=await db.prepare(sql+` SELECT COUNT(*) AS observed,COUNT(previousPrice) AS matched,
+    (SELECT COUNT(*) FROM latest WHERE day=? AND seq=1 AND (?='' OR category=?)) AS baseline FROM comparison`)
+    .bind(...args,previousDay,category,category).first();
+  const result=await db.prepare(sql+` SELECT * FROM comparison WHERE previousPrice IS NOT NULL
+    ORDER BY ABS(delta) DESC,name COLLATE NOCASE,itemId LIMIT ? OFFSET ?`).bind(...args,limit,offset).all();
+  return {day,previousDay,source,offset,limit,...counts,hasMore:offset+result.results.length<counts.matched,
+    rows:result.results.map(row=>({...row,source,group:dailyCategoryName(source,row.category)}))};
+}
+
 export async function dailyScanChanges(url,db){
   if(!db)throw Error('Chưa cấu hình kho quét hằng ngày');
   const q=url.searchParams,day=q.get('day');
   const view=q.get('view')||'changes';
+  if(view==='yesterday')return dailyCompareYesterday(q,db);
   const source=q.get('source')||(view==='deals'?'all':'tgdd');
   const limit=Number(q.get('limit')||(view==='deals'?20:50)),offset=Number(q.get('offset')||0);
   const perGroup=Number(q.get('perGroup')||5);

@@ -33,7 +33,7 @@ export async function historyApi(url,db,now=Date.now()){
   return {today,date,direction,sort,rows,total:total.count,coverage:{...coverage,baseline:base.count},offset,nextOffset:offset+rows.length,hasMore:offset+rows.length<total.count};
 }
 export async function radarApi(url,ctx,env={},{fresh=false,saveHistory=true}={}){
-  if(url.pathname.startsWith('/api/used/'))return usedApi(url,env.DB);
+  if(url.pathname.startsWith('/api/used/'))return usedApi(url,env.DB,{fresh});
   if(url.pathname==='/api/price-history')return historyApi(url,env.DB);
   const result=await api(url,ctx,{fresh});
   if(saveHistory&&['/api/catalog','/api/product','/api/variants'].includes(url.pathname)){

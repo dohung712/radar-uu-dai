@@ -84,6 +84,21 @@ try{
     .run(trialDay,new Date(trialTime).toISOString());
   assert.equal((await dailyScanChanges(runQuery(trialId,'tgdd','prices'),db)).rows[0].group,'Điện thoại');
   assert.equal((await listDailyScanRuns(db)).runs[0].slot,'legacy');
+  const savedNow=Date.now;
+  try{
+    const checkedAt='2026-12-10T23:15:00.000Z';
+    Date.now=()=>Date.parse(checkedAt);
+    const yesterday=new URL('https://test.invalid/changes?view=yesterday&source=tgdd&category=dtdd');
+    const missing=await dailyScanChanges(yesterday,db);
+    assert.equal(missing.baseline,1);
+    assert.equal(missing.observed,0);
+    db.sqlite.prepare('INSERT INTO radar_prices(day,code,sector,product_group,brand,price,checked_at,product_json) VALUES (?,?,?,?,?,?,?,?)')
+      .run('2026-12-11','100001','dtdd','Điện thoại','Kiểm tra',90000,checkedAt,JSON.stringify({name:'Máy thử',original:200000,url:'https://www.thegioididong.com/'}));
+    const compared=await dailyScanChanges(yesterday,db);
+    assert.equal(compared.matched,1);
+    assert.equal(compared.rows[0].previousPrice,100000);
+    assert.equal(compared.rows[0].delta,-10000);
+  }finally{Date.now=savedNow}
   await assert.rejects(()=>advanceDailyScan(db,{...options(),slot:'21:10'}),{status:400});
   await assert.rejects(()=>advanceDailyScan(db,{...options(),slot:'21:10',date:trialDay}),{status:400});
   assert.equal(await dailyScanRunStatus(db,{now:time,slot:'21:10'}),null);

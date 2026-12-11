@@ -38,7 +38,7 @@ export default {async fetch(request,env={},ctx={}){
     const bytes=Uint8Array.from(atob(WINDOWS_ZIP),c=>c.charCodeAt(0));return new Response(bytes,{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename=Radar-uu-dai-Da-Nang.zip','Cache-Control':'no-store'}});
   }
   if(url.pathname==='/product-image')return productImage(url);
-  if(url.pathname.startsWith('/api/')){try{return Response.json(await radarApi(url,ctx,env,{fresh:isViewer,saveHistory:!isViewer}),{headers:{'Cache-Control':'no-store'}})}catch(e){return Response.json({error:e.message},{status:502,headers:{'Cache-Control':'no-store'}})}}
+  if(url.pathname.startsWith('/api/')){try{return Response.json(await radarApi(url,ctx,env,{fresh:isViewer||(isAdmin&&url.searchParams.get('fresh')==='1'),saveHistory:!isViewer}),{headers:{'Cache-Control':'no-store'}})}catch(e){return Response.json({error:e.message},{status:502,headers:{'Cache-Control':'no-store'}})}}
   if(url.pathname!=='/')return new Response('Not found',{status:404});
   const page=viewer?HTML.replace('<body>',(isViewer?'<body data-radar-role="viewer">':'<body>')+accessAppHeader(viewer)).replaceAll('<a class="btn" href="/download/radar-windows.zip" download>','<a class="btn" href="/download/radar-windows.zip" download '+(isAdmin?'':'hidden')+'>'):HTML;
   return new Response(page,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':viewer?'no-store':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
